@@ -1,0 +1,6 @@
+data/
+.metals/
+.bloop/
+.bsp/
+.vscode/
+target/
