@@ -15,7 +15,7 @@ Windows : Docker Desktop a besoin de WSL 2. Dans un PowerShell administrateur : 
 
 Démarrer :
 1. `docker compose up -d` lance RustFS (S3 sur `localhost:9000`, console sur `localhost:9001`, identifiants `rustfsadmin` / `rustfsadmin`) et Spark (master `localhost:8080`).
-2. Créer le bucket dans la console RustFS avant le premier envoi.
+2. Créer le bucket `nyc-raw` dans la console RustFS avant le premier envoi. `nyc_raw` (le nom du sujet) est refusé : HTTP 400 `InvalidBucketName`. Même nom dans `Main.scala`.
 3. Lancer un exo : `cd exo1_data_retrieval && sbt run`. Option `--direct` : du site NYC vers RustFS sans passer par le disque. _(Pas encore testé.)_
 
 Règles du projet :
