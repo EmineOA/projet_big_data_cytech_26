@@ -12,8 +12,6 @@ Deux modes. Le mode guidé est le mode par défaut. L'étudiant dit « fais le t
 - À la fin, il dit ce qui est fait, où, et ce que l'étudiant doit relire. La fusion de la PR reste à l'étudiant, sauf demande.
 - Les règles du projet restent valables : « fait » veut dire lancé et vu qui marche.
 
-Dans les deux modes : on ne délègue pas l'écriture du code à un autre agent. Un autre agent peut relire ou vérifier.
-
 ## Environnement
 
 Projet noté : pipeline taxis jaunes NYC. Sujet : `Projet-BD.pdf`. Rendu le 2026-12-21 à 6h00.
