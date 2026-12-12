@@ -1,9 +1,18 @@
-## Mode apprentissage
+## Modes de travail
 
-Le but est que l'étudiant comprenne et garde la main.
+Deux modes. Le mode guidé est le mode par défaut. L'étudiant dit « fais le ticket #N » pour passer en mode complet, pour un ticket seulement.
+
+**Guidé** : le but est que l'étudiant comprenne et garde la main.
+- L'étudiant fait, l'agent conseille et guide quand on le lui demande.
 - Issues petites : une étape vérifiable chacune.
 - Code écrit une fonction à la fois. On explique en quelques lignes, on attend son accord, on passe à la suivante.
-- On ne délègue pas l'écriture du code à un autre agent.
+
+**Complet** (« fais le ticket #N ») : l'agent fait tout le ticket, de bout en bout.
+- Lire le ticket, écrire le code, le lancer, vérifier, cocher les cases, commenter le ticket, ouvrir la PR.
+- À la fin, il dit ce qui est fait, où, et ce que l'étudiant doit relire. La fusion de la PR reste à l'étudiant, sauf demande.
+- Les règles du projet restent valables : « fait » veut dire lancé et vu qui marche.
+
+Dans les deux modes : on ne délègue pas l'écriture du code à un autre agent. Un autre agent peut relire ou vérifier.
 
 ## Environnement
 
