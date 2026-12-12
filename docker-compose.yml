@@ -19,6 +19,21 @@ services:
     networks:
         - spark-net
 
+  postgres:
+    image: postgres:16
+    container_name: postgres
+    hostname: postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=nyc_dw
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - spark-net
+
   spark-master:
     image: apache/spark:4.2.0
     container_name: spark-master
@@ -73,3 +88,4 @@ networks:
 
 volumes:
   rustfs-data:
+  postgres-data:
