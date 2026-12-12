@@ -18,6 +18,24 @@ Démarrer :
 2. Créer le bucket `nyc-raw` dans la console RustFS avant le premier envoi. `nyc_raw` (le nom du sujet) est refusé : HTTP 400 `InvalidBucketName`. Même nom dans `Main.scala`.
 3. Lancer un exo : `cd exo1_data_retrieval && sbt run`. Option `--direct` : du site NYC vers RustFS sans passer par le disque. _(Pas encore testé.)_
 
+Où est quoi (chemins depuis la racine du repo) :
+
+| Dossier ou fichier | Contenu | État |
+|---|---|---|
+| `docker-compose.yml` | RustFS, Postgres, Spark (master et 2 workers) | fait |
+| `spark-defaults.conf` | Réglages S3A de Spark pour RustFS (`http://rustfs:9000`, pour les conteneurs) | fait |
+| `exo1_data_retrieval/` | Exo 1. Projet sbt. Lancer ici : `cd exo1_data_retrieval` puis `sbt run` | code écrit par Vivien, pas encore lancé |
+| `exo1_data_retrieval/src/main/scala/Main.scala` | Télécharge le parquet NYC dans `data/raw/`, l'envoie dans le bucket `nyc-raw`, le relit avec Spark. Option `--direct` : sans passer par le disque | à vérifier (#20 à #23) |
+| `exo2_data_ingestion/` | Exo 2. Projet sbt, `build.sbt` seulement. Pas de `--add-opens` dedans : à ajouter avec le code (#24) | vide |
+| `exo3_sql_olap/` | Exo 3. Futurs `creation.sql` et `insertion.sql` | vide |
+| `exo4_dashboard/` | Exo 4. Projet `uv` si Python | vide |
+| `exo5_ml_prediction_service/` | Exo 5. Projet `uv` si Python | vide |
+| `data/raw/` | Parquet téléchargé. Créé par l'exo 1, ignoré par git | absent tant que l'exo 1 n'a pas tourné |
+| `docs/avancement.md` | Où on en est, tickets par exercice, comment reprendre | à mettre à jour à chaque ticket |
+| `docs/agents/` | Règles pour les issues, les labels et le vocabulaire | fait |
+
+Lancer les commandes `docker compose` depuis la racine du repo, et `sbt` depuis le dossier de l'exo. Sous Windows, utiliser PowerShell : `sbt` n'est pas trouvé dans Git Bash.
+
 Règles du projet :
 - Scala 2.13 et Spark 4.2.0. Les `javaOptions` `--add-opens` du `build.sbt` sont nécessaires avec Java 17 et 21. Ne pas les retirer.
 - Python : projet `uv` obligatoire. Notebooks : Marimo, pas Jupyter.
