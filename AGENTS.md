@@ -1,9 +1,18 @@
-## Mode apprentissage
+## Modes de travail
 
-Le but est que l'étudiant comprenne et garde la main.
+Deux modes. Le mode guidé est le mode par défaut. L'étudiant dit « fais le ticket #N » pour passer en mode complet, pour un ticket seulement.
+
+**Guidé** : le but est que l'étudiant comprenne et garde la main.
+- L'étudiant fait, l'agent conseille et guide quand on le lui demande.
 - Issues petites : une étape vérifiable chacune.
 - Code écrit une fonction à la fois. On explique en quelques lignes, on attend son accord, on passe à la suivante.
-- On ne délègue pas l'écriture du code à un autre agent.
+
+**Complet** (« fais le ticket #N ») : l'agent fait tout le ticket, de bout en bout.
+- Lire le ticket, écrire le code, le lancer, vérifier, cocher les cases, commenter le ticket, ouvrir la PR.
+- À la fin, il dit ce qui est fait, où, et ce que l'étudiant doit relire. La fusion de la PR reste à l'étudiant, sauf demande.
+- Les règles du projet restent valables : « fait » veut dire lancé et vu qui marche.
+
+Dans les deux modes : on ne délègue pas l'écriture du code à un autre agent. Un autre agent peut relire ou vérifier.
 
 ## Environnement
 
@@ -17,6 +26,24 @@ Démarrer :
 1. `docker compose up -d` lance RustFS (S3 sur `localhost:9000`, console sur `localhost:9001`, identifiants `rustfsadmin` / `rustfsadmin`), Spark (master `localhost:8080`) et Postgres (Data Warehouse, `localhost:5432`, base `nyc_dw`, `postgres` / `postgres`). Tester sans `psql` : `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT 1"`. Port 5432 déjà pris (Postgres local) : changer le premier chiffre dans `docker-compose.yml` (`"127.0.0.1:5433:5432"`). Spark joint la base par `postgres:5432`. `docker compose down -v` efface la base et le bucket. `POSTGRES_*` ne compte qu'au premier démarrage du volume.
 2. Créer le bucket `nyc-raw` dans la console RustFS avant le premier envoi. `nyc_raw` (le nom du sujet) est refusé : HTTP 400 `InvalidBucketName`. Même nom dans `Main.scala`.
 3. Lancer un exo : `cd exo1_data_retrieval && sbt run`. Option `--direct` : du site NYC vers RustFS sans passer par le disque. _(Pas encore testé.)_
+
+Où est quoi (chemins depuis la racine du repo) :
+
+| Dossier ou fichier | Contenu | État |
+|---|---|---|
+| `docker-compose.yml` | RustFS, Postgres, Spark (master et 2 workers) | fait |
+| `spark-defaults.conf` | Réglages S3A de Spark pour RustFS (`http://rustfs:9000`, pour les conteneurs) | fait |
+| `exo1_data_retrieval/` | Exo 1. Projet sbt. Lancer ici : `cd exo1_data_retrieval` puis `sbt run` | code écrit par Vivien, pas encore lancé |
+| `exo1_data_retrieval/src/main/scala/Main.scala` | Télécharge le parquet NYC dans `data/raw/`, l'envoie dans le bucket `nyc-raw`, le relit avec Spark. Option `--direct` : sans passer par le disque | à vérifier (#20 à #23) |
+| `exo2_data_ingestion/` | Exo 2. Projet sbt, `build.sbt` seulement. Pas de `--add-opens` dedans : à ajouter avec le code (#24) | vide |
+| `exo3_sql_olap/` | Exo 3. Futurs `creation.sql` et `insertion.sql` | vide |
+| `exo4_dashboard/` | Exo 4. Projet `uv` si Python | vide |
+| `exo5_ml_prediction_service/` | Exo 5. Projet `uv` si Python | vide |
+| `data/raw/` | Parquet téléchargé. Créé par l'exo 1, ignoré par git | absent tant que l'exo 1 n'a pas tourné |
+| `docs/avancement.md` | Où on en est, tickets par exercice, comment reprendre | à mettre à jour à chaque ticket |
+| `docs/agents/` | Règles pour les issues, les labels et le vocabulaire | fait |
+
+Lancer les commandes `docker compose` depuis la racine du repo, et `sbt` depuis le dossier de l'exo. Sous Windows, utiliser PowerShell : `sbt` n'est pas trouvé dans Git Bash.
 
 Règles du projet :
 - Scala 2.13 et Spark 4.2.0. Les `javaOptions` `--add-opens` du `build.sbt` sont nécessaires avec Java 17 et 21. Ne pas les retirer.
