@@ -45,7 +45,10 @@ Postgres joue `exo3_sql_olap/creation.sql` puis `insertion.sql` à son premier d
 1. `docker compose up -d postgres`
 2. `docker compose exec postgres psql -U postgres -d nyc_dw -f /docker-entrypoint-initdb.d/creation.sql`
 3. `docker compose exec postgres psql -U postgres -d nyc_dw -f /docker-entrypoint-initdb.d/insertion.sql`
-4. `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT count(*) FROM dim_zone"` doit afficher `265`. `\dt` liste 8 tables. `fait_course` reste vide jusqu'à l'exo 2.
+4. `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT count(*) FROM dim_zone"` doit afficher `265`. `\dt` liste 8 tables. `dim_date` et `fait_course` restent vides jusqu'à l'exo 2 : c'est son job Spark qui les remplit.
+5. Requête de test, faits et dimensions (elle marche même si `fait_course` est vide) : `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT a.nom, count(f.course_id) FROM dim_zone z JOIN dim_arrondissement a USING (arrondissement_id) LEFT JOIN fait_course f ON f.pu_location_id = z.location_id GROUP BY a.nom ORDER BY a.nom"` affiche les 8 arrondissements.
+
+Le modèle (grain, mesures, dimensions, schéma, choix du flocon) est décrit dans `docs/modele.md`.
 
 ## Prochaine étape
 
