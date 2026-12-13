@@ -47,6 +47,16 @@ Postgres joue `exo3_sql_olap/creation.sql` puis `insertion.sql` à son premier d
 3. `docker compose exec postgres psql -U postgres -d nyc_dw -f /docker-entrypoint-initdb.d/insertion.sql`
 4. `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT count(*) FROM dim_zone"` doit afficher `265`. `\dt` liste 8 tables. `fait_course` reste vide jusqu'à l'exo 2.
 
+## Vérifier l'exo 2
+
+Il faut Java 17 ou 21 : Spark ne marche pas avec Java 23 ou plus.
+
+1. Tests, sans Docker : `cd exo2_data_ingestion` puis `sbt test`. Attendu : `Tests: succeeded 26, failed 0`.
+2. Le job a besoin de RustFS, du parquet brut du mois dans `nyc-raw` (lancer l'exo 1 avant : `cd exo1_data_retrieval` puis `sbt "run 2024-01"`) et des tables de l'exo 3 (voir plus haut). Le bucket `nyc-clean` est créé par le job s'il manque.
+3. `cd exo2_data_ingestion` puis `sbt "run 2024-01"`. Pour 2024-01, attendu : `Lignes lues : 2964624`, puis `Branche 1 OK` et `Branche 2 OK` avec `2724055` courses conformes. Relancer le job pour le même mois remplace ses courses dans `fait_course`, sans doublons.
+
+Variables d'environnement si un port a changé : `S3_ENDPOINT` (défaut `http://localhost:9000/`) et `JDBC_URL` (défaut `jdbc:postgresql://localhost:5432/nyc_dw?reWriteBatchedInserts=true`).
+
 ## Prochaine étape
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
