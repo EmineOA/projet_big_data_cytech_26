@@ -16,6 +16,26 @@ object Main {
     val mois = if (args.nonEmpty && !args(0).startsWith("--")) args(0) else "2024-01"
     val fichier = s"yellow_tripdata_$mois.parquet"
 
+    val spark = creerSession()
+    println(s"Spark ${spark.version}, mois traité : $mois")
+
+    // Règle 2.4 d'abord : un fichier sans les colonnes du contrat arrête le job
+    val brut = Contrat.verifierColonnes(lireBrut(spark, Config.RawBucket + fichier))
+    val controle = Contrat.controler(brut, mois)
+    val bilan = Contrat.bilan(controle)
+    afficherBilan(bilan, controle)
+
+    // Gardées en mémoire : les deux branches partent des mêmes données sans relire RustFS
+    val conformes = controle.filter(size(col(Contrat.Motifs)) === 0).drop(Contrat.Motifs).cache()
+    brancheUn(spark, conformes, Config.CleanBucket + fichier, bilan.valides)
+    brancheDeux(spark, conformes, mois)
+
+    conformes.unpersist()
+    spark.stop()
+  }
+
+  /** Session Spark configurée pour lire et écrire dans RustFS par le connecteur S3A. */
+  def creerSession(): SparkSession = {
     val spark = SparkSession.builder()
       .appName("Exo2")
       .master(Config.SparkMaster)
@@ -27,22 +47,23 @@ object Main {
       .config("spark.hadoop.fs.s3a.fast.upload.buffer", "bytebuffer")
       .getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
-
-    val brut = spark.read.parquet(Config.RawBucket + fichier)
-    val controle = Contrat.controler(brut, mois)
-    afficherRejets(brut, controle)
-
-    // Gardées en mémoire : les deux branches partent des mêmes données sans relire RustFS
-    val conformes = controle.filter(size(col(Contrat.Motifs)) === 0).drop(Contrat.Motifs).cache()
-    brancheUn(spark, conformes, fichier)
-    brancheDeux(conformes, mois)
-
-    conformes.unpersist()
-    spark.stop()
+    spark
   }
 
-  private def afficherRejets(brut: DataFrame, controle: DataFrame): Unit = {
-    println(s"Lignes lues : ${brut.count()}")
+  /** Lit le parquet brut et affiche son schéma et ses 5 premières lignes. */
+  def lireBrut(spark: SparkSession, chemin: String): DataFrame = {
+    val brut = spark.read.parquet(chemin)
+    println(s"Fichier brut : $chemin")
+    brut.printSchema()
+    brut.show(5)
+    brut
+  }
+
+  private def afficherBilan(bilan: Contrat.Bilan, controle: DataFrame): Unit = {
+    val part = 100.0 * bilan.rejetees / math.max(bilan.total, 1)
+    println(s"Lignes lues : ${bilan.total}")
+    println(s"Lignes valides : ${bilan.valides}")
+    println(f"Lignes rejetées : ${bilan.rejetees} ($part%.1f %%)")
     println("Lignes non conformes par colonne (une ligne peut enfreindre plusieurs règles) :")
     controle.select(explode(col(Contrat.Motifs)).as("colonne"))
       .groupBy("colonne").count()
@@ -50,15 +71,16 @@ object Main {
       .show(30, truncate = false)
   }
 
-  /** Branche 1 : validation selon le contrat NYC TLC, résultat en parquet dans RustFS. */
-  def brancheUn(spark: SparkSession, conformes: DataFrame, fichier: String): Unit = {
-    val destination = Config.CleanBucket + fichier
+  /** Branche 1 : courses valides en parquet dans RustFS. Le fichier est relu et doit
+    * contenir autant de lignes que de courses valides.
+    */
+  def brancheUn(spark: SparkSession, conformes: DataFrame, destination: String, valides: Long): Unit = {
     creerBucketSiAbsent(Config.CleanBucket)
     conformes.write.mode("overwrite").parquet(destination)
 
-    // Vérification : Spark relit le résultat depuis RustFS
     val n = spark.read.parquet(destination).count()
-    println(s"Branche 1 OK : $destination contient $n courses conformes")
+    require(n == valides, s"Branche 1 : $n lignes relues dans $destination, $valides attendues")
+    println(s"Branche 1 OK : $destination contient $n courses conformes, autant que de lignes valides")
   }
 
   /** Crée le bucket de destination s'il n'existe pas (Spark ne crée pas les buckets),
@@ -84,9 +106,15 @@ object Main {
     } finally s3.close()
   }
 
-  /** Branche 2 : transformation au format du Data Warehouse et chargement dans PostgreSQL. */
-  def brancheDeux(conformes: DataFrame, mois: String): Unit = {
+  /** Branche 2 : transformation au format du Data Warehouse et chargement dans PostgreSQL.
+    * La dimension temps d'abord, puis les faits qui y font référence.
+    */
+  def brancheDeux(spark: SparkSession, conformes: DataFrame, mois: String): Unit = {
+    val ajoutees = Entrepot.chargerDates(spark, Entrepot.dimDate(conformes), mois)
+    val dates = Entrepot.compter(Entrepot.TableDates, mois)
+    println(s"Dimension temps : $ajoutees dates ajoutées, ${Entrepot.TableDates} contient $dates dates pour $mois")
+
     Entrepot.charger(Entrepot.versModele(conformes), mois)
-    println(s"Branche 2 OK : ${Entrepot.TableFaits} contient ${Entrepot.compter(mois)} courses pour $mois")
+    println(s"Branche 2 OK : ${Entrepot.TableFaits} contient ${Entrepot.compter(Entrepot.TableFaits, mois)} courses pour $mois")
   }
 }

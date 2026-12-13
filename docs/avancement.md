@@ -52,13 +52,18 @@ Le modèle (grain, mesures, dimensions, schéma, choix du flocon) est décrit da
 
 ## Vérifier l'exo 2
 
-Il faut Java 17 ou 21 : Spark ne marche pas avec Java 23 ou plus.
+Il faut Java 17 ou 21 : Spark ne marche pas avec Java 23 ou plus. Le contrat de données est décrit dans `docs/contrat-donnees.md`.
 
-1. Tests, sans Docker : `cd exo2_data_ingestion` puis `sbt test`. Attendu : `Tests: succeeded 26, failed 0`.
+1. Tests, sans Docker : `cd exo2_data_ingestion` puis `sbt test`. Attendu : `Tests: succeeded 34, failed 0`. Chaque test porte le numéro de son ticket (2.4 à 2.11).
 2. Le job a besoin de RustFS, du parquet brut du mois dans `nyc-raw` (lancer l'exo 1 avant : `cd exo1_data_retrieval` puis `sbt "run 2024-01"`) et des tables de l'exo 3 (voir plus haut). Le bucket `nyc-clean` est créé par le job s'il manque.
-3. `cd exo2_data_ingestion` puis `sbt "run 2024-01"`. Pour 2024-01, attendu : `Lignes lues : 2964624`, puis `Branche 1 OK` et `Branche 2 OK` avec `2724055` courses conformes. Relancer le job pour le même mois remplace ses courses dans `fait_course`, sans doublons.
+3. `cd exo2_data_ingestion` puis `sbt "run 2024-01"`. Pour 2024-01, le job affiche dans l'ordre :
+   - `Spark 4.2.0`, puis le schéma du fichier brut et ses 5 premières lignes ;
+   - `Lignes lues : 2964624`, `Lignes valides : 2724055`, `Lignes rejetées : 240569 (8,1 %)`, puis les rejets par colonne ;
+   - `Branche 1 OK` : `2724055` courses dans `nyc-clean`, autant que de lignes valides ;
+   - `Dimension temps : 31 dates ajoutées`, puis `Branche 2 OK` : `2724055` courses dans `fait_course`.
+4. Relancer la même commande : `0 dates ajoutées`, et toujours `2724055` courses. Les courses du mois sont remplacées, sans doublons.
 
-Variables d'environnement si un port a changé : `S3_ENDPOINT` (défaut `http://localhost:9000/`) et `JDBC_URL` (défaut `jdbc:postgresql://localhost:5432/nyc_dw?reWriteBatchedInserts=true`).
+Adresses, identifiants et buckets sont dans `exo2_data_ingestion/src/main/resources/application.properties` (valeurs du docker-compose). Une variable d'environnement de même nom les remplace, par exemple `JDBC_URL` si Postgres écoute sur un autre port.
 
 ## Prochaine étape
 
