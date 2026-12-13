@@ -1,5 +1,6 @@
 -- Exercice 3 : données de référence du "Data Dictionary – Yellow Taxi Trip Records" (NYC TLC)
 -- et du fichier taxi_zone_lookup.csv. Le script peut être rejoué sans créer de doublons.
+-- dim_date et fait_course ne sont pas remplies ici : c'est le job Spark de l'exercice 2.
 
 INSERT INTO dim_vendeur (vendor_id, nom) VALUES
     (1, 'Creative Mobile Technologies, LLC'),
@@ -319,17 +320,4 @@ FROM (VALUES
 ) AS z (location_id, arrondissement, nom, zone_service)
 JOIN dim_arrondissement a ON a.nom = z.arrondissement
 JOIN dim_zone_service s ON s.nom = z.zone_service
-ON CONFLICT DO NOTHING;
-
--- Calendrier couvrant tout l'historique publié par la TLC (depuis 2009)
-INSERT INTO dim_date (date_id, date_complete, annee, trimestre, mois, jour, jour_semaine, est_weekend)
-SELECT to_char(d, 'YYYYMMDD')::INTEGER,
-       d,
-       EXTRACT(YEAR FROM d),
-       EXTRACT(QUARTER FROM d),
-       EXTRACT(MONTH FROM d),
-       EXTRACT(DAY FROM d),
-       EXTRACT(ISODOW FROM d),
-       EXTRACT(ISODOW FROM d) >= 6
-FROM (SELECT generate_series(DATE '2009-01-01', DATE '2030-12-31', INTERVAL '1 day')::DATE AS d) AS calendrier
 ON CONFLICT DO NOTHING;

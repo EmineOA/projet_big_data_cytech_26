@@ -1,8 +1,11 @@
 -- Exercice 3 : modèle en flocon du Data Warehouse des courses Yellow Taxi (NYC TLC).
 -- Les valeurs autorisées reprennent le "Data Dictionary – Yellow Taxi Trip Records".
 -- Le script peut être rejoué : les tables déjà présentes sont conservées.
+-- Qui remplit quoi : insertion.sql remplit les dimensions de référence (vendeur, tarif,
+-- paiement, arrondissement, zone de service, zone). Le job Spark de l'exercice 2 remplit
+-- dim_date (dates des courses chargées) puis fait_course. Aucune table n'est remplie par les deux.
 
--- Dimensions simples, une par code du dictionnaire de données
+-- Dimensions simples, une par code du dictionnaire de données (remplies par insertion.sql)
 CREATE TABLE IF NOT EXISTS dim_vendeur (
     vendor_id SMALLINT PRIMARY KEY,
     nom       VARCHAR(50) NOT NULL UNIQUE
@@ -19,6 +22,7 @@ CREATE TABLE IF NOT EXISTS dim_type_paiement (
 );
 
 -- Branches du flocon : une zone appartient à un arrondissement et à une zone de service
+-- (les trois tables sont remplies par insertion.sql, depuis taxi_zone_lookup.csv)
 CREATE TABLE IF NOT EXISTS dim_arrondissement (
     arrondissement_id SMALLINT PRIMARY KEY,
     nom               VARCHAR(30) NOT NULL UNIQUE
@@ -36,6 +40,7 @@ CREATE TABLE IF NOT EXISTS dim_zone (
     zone_service_id   SMALLINT NOT NULL REFERENCES dim_zone_service
 );
 
+-- Dimension temps : remplie par le job Spark (exercice 2), une ligne par jour où une course a lieu
 CREATE TABLE IF NOT EXISTS dim_date (
     date_id       INTEGER PRIMARY KEY, -- AAAAMMJJ
     date_complete DATE NOT NULL UNIQUE,
@@ -47,7 +52,7 @@ CREATE TABLE IF NOT EXISTS dim_date (
     est_weekend   BOOLEAN NOT NULL
 );
 
--- Table de faits : une ligne par course conforme au contrat
+-- Table de faits : une ligne par course conforme au contrat (remplie par le job Spark, exercice 2)
 CREATE TABLE IF NOT EXISTS fait_course (
     course_id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     vendor_id             SMALLINT NOT NULL REFERENCES dim_vendeur,
