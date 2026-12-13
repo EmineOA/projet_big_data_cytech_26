@@ -38,6 +38,15 @@ Si le port 5432 est déjà pris (Postgres installé en local), voir `AGENTS.md`.
 
 `docker compose down -v` efface la base et le bucket. Il faut ensuite recréer le bucket.
 
+## Vérifier l'exo 3
+
+Postgres joue `exo3_sql_olap/creation.sql` puis `insertion.sql` à son premier démarrage, seulement si la base est vide. Si Postgres a déjà tourné chez vous, les tables ne sont pas créées. Il faut alors jouer les scripts à la main (ils peuvent être rejoués sans doublons) :
+
+1. `docker compose up -d postgres`
+2. `docker compose exec postgres psql -U postgres -d nyc_dw -f /docker-entrypoint-initdb.d/creation.sql`
+3. `docker compose exec postgres psql -U postgres -d nyc_dw -f /docker-entrypoint-initdb.d/insertion.sql`
+4. `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT count(*) FROM dim_zone"` doit afficher `265`. `\dt` liste 8 tables. `fait_course` reste vide jusqu'à l'exo 2.
+
 ## Prochaine étape
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
