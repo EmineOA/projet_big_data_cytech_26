@@ -51,6 +51,6 @@ Le fichier de janvier 2024 a été profilé avant d'écrire les règles :
 
 - **Pas de règle « total = somme des montants »** : chez le vendeur 1, `extra` contient déjà la congestion surcharge. Cette règle aurait rejeté 761 838 courses (25,7 %), la plupart à cause de cette seule convention.
 - **Les courses Flex Fare sont rejetées** : leurs 140 162 lignes (`payment_type` 0) n'ont ni passagers, ni code tarifaire, ni flag, ni surcharges (valeurs nulles).
-- **Les valeurs extrêmes sont gardées** (une distance de 312 722 miles, une course de 157 h) : le contrat ne fixe aucune borne. L'exercice 5 les filtre pour le modèle.
+- **Les valeurs extrêmes sont gardées** (une distance de 15 400 miles, une course de 157 h) : le contrat ne fixe aucune borne. L'exercice 5 les filtre pour le modèle. La plus grande distance du fichier (312 722 miles) est une course Flex Fare, donc rejetée.
 
 Résultat pour janvier 2024 : 2 964 624 lignes lues, 2 724 055 valides, 240 569 rejetées (8,1 %).
