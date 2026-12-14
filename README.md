@@ -1,39 +1,722 @@
-## Lancer le pipeline sur le cluster Spark
+# NYC Yellow Taxi Analytics — Projet Big Data
 
-La configuration commune est dans [`.env`](.env). Les commandes de compilation,
-de soumission distribuée et de vérification sont dans
-[`docs/deploiement-spark.md`](docs/deploiement-spark.md). Le mode `sbt run`
-reste disponible pour le développement local ; le mode distribué utilise `spark-submit`.
+Pipeline Big Data de bout en bout sur les courses de taxis jaunes de New York : collecte de données publiques, stockage objet, traitement distribué, alimentation d'un entrepôt analytique et visualisation décisionnelle. Un modèle de prédiction du prix des courses viendra compléter cette architecture.
 
-Le code minimal pour faire fonctionner un code avec RustFS :
-```scala
-import org.apache.spark.sql.{SparkSession, DataFrame}
+Projet pédagogique Cy Tech · Données [NYC Taxi & Limousine Commission (TLC)](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
 
-object SparkApp extends App {
-  val spark = SparkSession.builder()
-    .appName("SparkApp")
-    .master("local")
-    .config("fs.s3a.access.key", "rustfsadmin")
-    .config("fs.s3a.secret.key", "rustfsadmin")
-    .config("fs.s3a.endpoint", "http://localhost:9000/") // A changer lors du déploiement
-    .config("fs.s3a.path.style.access", "true")
-    .config("fs.s3a.connection.ssl.enable", "false")
-    .config("fs.s3a.attempts.maximum", "1")
-    .config("fs.s3a.connection.establish.timeout", "6000")
-    .config("fs.s3a.connection.timeout", "5000")
-    .getOrCreate()
-  spark.sparkContext.setLogLevel("WARN")
+> **État au 14 décembre 2026 :** les exercices 1 à 4 sont intégrés dans `main` et leurs tickets sont clôturés. L'exercice 5 (Machine Learning) reste à réaliser ; l'exercice 6 (orchestration) est facultatif. La procédure ci-dessous permet de reproduire le pipeline actuel sur un nouveau poste.
 
-}
+## Sommaire
+
+- [Architecture générale](#architecture-générale)
+- [Les exercices](#les-exercices)
+- [Stack technique](#stack-technique)
+- [Organisation du dépôt](#organisation-du-dépôt)
+- [Installation et configuration](#installation-et-configuration)
+- [Tutoriel : lancer le pipeline](#tutoriel--lancer-le-pipeline)
+- [Tests et vérifications](#tests-et-vérifications)
+- [Dépannage](#dépannage)
+- [Arrêt et reprise](#arrêt-et-reprise)
+- [Documentation et suivi](#documentation-et-suivi)
+
+## Architecture générale
+
+### Flux des données
+
+Le projet sépare la collecte, la validation des données, leur mise à disposition pour le Machine Learning et leur exploitation analytique. Le Data Lake est un stockage objet RustFS compatible S3 ; PostgreSQL héberge le Data Warehouse relationnel. Spark exécute les transformations sur un cluster Standalone.
+
+```mermaid
+flowchart TD
+    TLC["NYC TLC<br/>Parquet mensuel"] --> E1["Exo 1 — Collecte<br/>Scala / Spark / S3A"]
+    E1 -->|Mode classique| DISK["data/raw/<br/>Fichier local"]
+    DISK --> RAW[("RustFS<br/>nyc-raw")]
+    E1 -->|Mode direct| RAW
+    RAW --> E2["Exo 2 — Job Spark unique<br/>Contrat, validation, nettoyage"]
+    E2 -->|Non conformes| REJECT["Rejets et statistiques<br/>dans les logs"]
+    E2 --> VALID["DataFrame conforme<br/>mis en cache"]
+    VALID -->|Branche 1 : Parquet| CLEAN[("RustFS<br/>nyc-clean")]
+    VALID -->|Branche 2 : transformations et JDBC| DW[("PostgreSQL<br/>nyc_dw")]
+    E3["Exo 3 — SQL OLAP<br/>Schéma en flocon et référentiels"] -->|Initialisation| DW
+    DW -->|Agrégations SQL| E4["Exo 4 — Dashboard<br/>Streamlit / Plotly"]
+    CLEAN -.-> E5["Exo 5 — Machine Learning<br/>À développer"]
+    E5 -.-> PRED["Prédiction du prix<br/>À développer"]
+    CFG["Configuration racine .env"] -.-> E1
+    CFG -.-> E2
+    CFG -.-> DW
+    CFG -.-> E4
+    CFG -.-> E5
 ```
 
-En cas de développement de composants en langage Python pour l'exercice 4 et ex exercice 5, l'utilisation de UV est obligatoire.
+Les deux branches de l'exercice 2 utilisent **le même DataFrame conforme** : l'alimentation de PostgreSQL ne dépend pas d'une relecture du Parquet nettoyé. Les lignes non conformes sont exclues des deux destinations et comptabilisées dans les logs ; il n'existe pas de bucket de quarantaine dédié dans la version actuelle.
 
-Si vous faites un notebook exploratoire de données, je vous demande de le faire via Marimo et non via Jupyter.
+### Déploiement distribué
 
-## Modalités de rendu
+La compilation Scala est réalisée sur le poste hôte avec sbt. Le JAR est accessible depuis le conteneur `spark-master` grâce au montage du dépôt dans `/workspace`. Le script `submit-spark.sh` lance `spark-submit` en mode `client` : le driver tourne dans ce conteneur, tandis que les executors sont lancés sur les workers.
 
-1. Pull Request vers la branch `main`
-2. Dépot du rapport et du code source zippé dans Teams (ouverture prochaine des accès)
+```mermaid
+flowchart LR
+    subgraph HOST["Poste hôte"]
+        SRC["Code Scala"] --> SBT["sbt package"] --> JAR["JAR dans target/"]
+        BROWSER["Navigateur"] --> DASH["Streamlit<br/>localhost:8501"]
+        ENV[".env"]
+    end
+    subgraph NET["Docker Compose — spark-net"]
+        subgraph MASTER["Conteneur spark-master"]
+            SUB["spark-submit / Driver"]
+            SM["Master Standalone<br/>7077"]
+        end
+        W1["spark-worker-1<br/>2 cœurs / 2 GiB<br/>Executor"]
+        W2["spark-worker-2<br/>2 cœurs / 2 GiB<br/>Executor"]
+        R[("RustFS<br/>9000")]
+        P[("PostgreSQL<br/>5432")]
+        RV["Volume rustfs-data"]
+        PV["Volume postgres-data"]
+        SM -->|Allocation| W1
+        SM -->|Allocation| W2
+        SUB -->|Soumission| SM
+        SUB <-->|Pilotage des tâches| W1
+        SUB <-->|Pilotage des tâches| W2
+        SUB <-->|S3A / métadonnées| R
+        SUB <-->|JDBC| P
+        W1 <-->|S3A| R
+        W2 <-->|S3A| R
+        W1 -->|JDBC| P
+        W2 -->|JDBC| P
+        R --- RV
+        P --- PV
+    end
+    JAR -->|Montage /workspace| SUB
+    ENV -.->|Compose et configuration Scala| SUB
+    ENV -.->|Paramètres de connexion| DASH
+    DASH -->|Port publié 5432 / SQL| P
+```
 
-Date limite de rendu : Lundi 21 Décembre 2026 à 6h00m00s
+Les deux workers déclarent au total **4 cœurs et 4 GiB**. Le script demande des executors de 2 cœurs et 1 GiB chacun, avec un maximum de 4 cœurs pour l'application. L'allocation effective se vérifie dans l'interface Spark.
+
+Dans l'exercice 1, le transfert HTTP et la copie vers RustFS sont effectués par le driver ; c'est la relecture et le comptage Spark qui bénéficient du cluster. Dans l'exercice 2, les transformations DataFrame et les écritures Spark sont distribuées. Il ne s'agit pas d'un cluster Hadoop HDFS/YARN : le stockage repose sur RustFS et le gestionnaire de ressources est Spark Standalone.
+
+## Les exercices
+
+| Exercice | Rôle | Entrée | Sortie | État |
+|---|---|---|---|---|
+| 1 — Data Retrieval | Téléchargement et collecte | Parquet NYC TLC | `data/raw/` et `nyc-raw` | Terminé |
+| 2 — Data Ingestion | Contrat de données, validation, transformation et chargement | `nyc-raw` | `nyc-clean` et `nyc_dw` | Terminé |
+| 3 — SQL OLAP | Modélisation multidimensionnelle et référentiels | Dictionnaire TLC et zones | Schéma en flocon PostgreSQL | Terminé |
+| 4 — Data Visualisation | Analyse décisionnelle | `nyc_dw` | Dashboard Streamlit | Terminé |
+| 5 — Machine Learning | Entraînement et inférence du prix | `nyc-clean` | Modèle et prédiction | À développer |
+| 6 — Orchestration | Planification et supervision des jobs | Jobs du pipeline | Workflows automatisés | Facultatif, non implémenté |
+
+### 1 — Collecter les données
+
+Le module [`exo1_data_retrieval/`](exo1_data_retrieval/) télécharge le fichier mensuel `yellow_tripdata_AAAA-MM.parquet` depuis NYC TLC.
+
+- Mode classique : téléchargement dans `data/raw/`, puis envoi dans le bucket `nyc-raw`.
+- Mode `--direct` : copie du flux HTTP vers RustFS, sans écriture dans `data/raw/`.
+- Dans les deux cas, Spark relit l'objet et compte les courses pour contrôler la collecte.
+
+### 2 — Contrôler et intégrer les données
+
+Le module [`exo2_data_ingestion/`](exo2_data_ingestion/) lit les données brutes via S3A. `Contrat.scala` vérifie les colonnes, leurs types, les valeurs nulles, les domaines autorisés, les dates, les distances et les montants selon le contrat documenté. Les lignes conformes sont conservées et les motifs de rejet sont agrégés dans les logs.
+
+`Main.scala` écrit ensuite les courses conformes dans `nyc-clean`, relit le résultat et vérifie le comptage. `Entrepot.scala` transforme les mêmes courses pour PostgreSQL, calcule notamment la durée en minutes, complète `dim_date` puis charge `fait_course` par JDBC. Les faits du mois sont remplacés lors d'une réexécution réussie.
+
+Le Parquet propre produit par Spark est un **préfixe/dossier contenant des fichiers `part-*.parquet`**, et non nécessairement un seul objet, même si son nom se termine par `.parquet`. Les consommateurs Python devront lire le dataset complet.
+
+Voir le [contrat de données](docs/contrat-donnees.md) pour les règles et leurs justifications. Des valeurs extrêmes peuvent rester conformes au contrat : le futur exercice ML devra définir ses propres contrôles adaptés au modèle.
+
+### 3 — Modéliser l'entrepôt analytique
+
+PostgreSQL stocke une table de faits et sept dimensions organisées en **flocon**. Le grain est une course conforme. Les dimensions géographiques sont normalisées ; `dim_zone` est utilisée à la fois pour le lieu de départ et celui d'arrivée.
+
+```mermaid
+erDiagram
+    dim_date ||--o{ fait_course : "date_id"
+    dim_vendeur ||--o{ fait_course : "vendor_id"
+    dim_code_tarif ||--o{ fait_course : "rate_code_id"
+    dim_type_paiement ||--o{ fait_course : "payment_type_id"
+    dim_zone ||--o{ fait_course : "pu_location_id"
+    dim_zone ||--o{ fait_course : "do_location_id"
+    dim_arrondissement ||--o{ dim_zone : "arrondissement_id"
+    dim_zone_service ||--o{ dim_zone : "zone_service_id"
+
+    fait_course {
+        bigint course_id PK
+        int date_id FK
+        smallint vendor_id FK
+        smallint pu_location_id FK
+        smallint do_location_id FK
+        smallint rate_code_id FK
+        smallint payment_type_id FK
+        timestamp pickup_datetime
+        timestamp dropoff_datetime
+        numeric trip_distance
+        numeric duree_minutes
+        numeric total_amount
+    }
+    dim_date {
+        int date_id PK
+        date date_complete
+        smallint annee
+        smallint trimestre
+        smallint mois
+        smallint jour
+        smallint jour_semaine
+        boolean est_weekend
+    }
+    dim_zone {
+        smallint location_id PK
+        varchar nom
+        smallint arrondissement_id FK
+        smallint zone_service_id FK
+    }
+    dim_arrondissement {
+        smallint arrondissement_id PK
+        varchar nom
+    }
+    dim_zone_service {
+        smallint zone_service_id PK
+        varchar nom
+    }
+    dim_vendeur {
+        smallint vendor_id PK
+        varchar nom
+    }
+    dim_code_tarif {
+        smallint rate_code_id PK
+        varchar libelle
+    }
+    dim_type_paiement {
+        smallint payment_type_id PK
+        varchar libelle
+    }
+```
+
+Le diagramme présente les clés et les mesures principales, sans reproduire toutes les colonnes monétaires de `fait_course`. Le DDL complet, les contraintes et les index sont dans [`creation.sql`](exo3_sql_olap/creation.sql). [`insertion.sql`](exo3_sql_olap/insertion.sql) peuple les six dimensions de référence. La dimension temporelle et la table de faits sont alimentées par l'exercice 2. Voir aussi la [justification du modèle](docs/modele.md).
+
+### 4 — Visualiser les données
+
+Le dashboard [`exo4_dashboard/`](exo4_dashboard/) est une application Streamlit exécutée sur l'hôte. Il interroge PostgreSQL avec Psycopg et utilise Plotly pour présenter les agrégats. Les requêtes sont centralisées dans `queries.sql`, puis converties en requêtes paramétrées par `queries.py` ; les millions de lignes de faits ne sont pas chargés dans Python.
+
+Quatre KPI : nombre de courses, montant total facturé, prix moyen et distance moyenne. Deux filtres communs : dates de prise en charge (bornes inclusives) et arrondissement de départ. Le cache expire après cinq minutes et peut être vidé manuellement.
+
+| Question métier | Visualisation |
+|---|---|
+| À quelles heures la demande est-elle la plus forte ? | [Courses par heure](docs/dashboard/01-frequentation-horaire.png) |
+| Quels arrondissements concentrent les prises en charge ? | [Courses par arrondissement](docs/dashboard/02-arrondissements.png) |
+| Comment évoluent les montants facturés ? | [Montants quotidiens](docs/dashboard/03-montants-quotidiens.png) |
+| Quels moyens de paiement sont utilisés ? | [Répartition des paiements](docs/dashboard/04-moyens-paiement.png) |
+
+<details>
+<summary>Voir les quatre captures du dashboard</summary>
+
+![Fréquentation horaire](docs/dashboard/01-frequentation-horaire.png)
+
+![Courses par arrondissement](docs/dashboard/02-arrondissements.png)
+
+![Montants quotidiens](docs/dashboard/03-montants-quotidiens.png)
+
+![Moyens de paiement](docs/dashboard/04-moyens-paiement.png)
+
+</details>
+
+Le montant total facturé est la somme de `total_amount` des courses conformes. Il ne correspond pas au revenu net des chauffeurs ni à l'ensemble des courses NYC TLC. La [conception du dashboard](docs/conception-dashboard.md) décrit les choix métier et techniques.
+
+### 5 — Prédire le prix (prochaine étape)
+
+Le module [`exo5_ml_prediction_service/`](exo5_ml_prediction_service/) est réservé au Machine Learning. Il ne contient pas encore d'implémentation d'entraînement ou d'inférence dans la version documentée.
+
+Architecture cible, **non implémentée à ce stade** :
+
+```mermaid
+flowchart LR
+    S3[("nyc-clean<br/>Dataset Parquet")] --> L["Lecture et contrôle<br/>des entrées"]
+    L --> F["Sélection des variables<br/>et prétraitement"]
+    F --> SPLIT["Séparation train / test"]
+    SPLIT --> TRAIN["Entraînement"]
+    SPLIT --> EVAL["Évaluation sur test"]
+    TRAIN --> EVAL
+    EVAL --> SAVE["Modèle sauvegardé"]
+    SAVE --> INF["Script d'inférence"]
+    X["Caractéristiques<br/>d'une course"] --> INF
+    INF --> PRICE["Prix prédit en dollars"]
+```
+
+Le futur modèle sera comparé à une baseline. L'objectif est une RMSE inférieure à 10 dollars, ou une métrique alternative justifiée. Les scripts Python, les contrôles d'entrées, les tests, les docstrings NumpyDoc et flake8 seront traités dans les issues [#55 à #64](https://github.com/EmineOA/projet_big_data_cytech_26/issues?q=is%3Aissue+is%3Aopen+%225.%22). La démonstration Streamlit du modèle est facultative. Aucune performance ML n'est annoncée avant entraînement et évaluation.
+
+## Stack technique
+
+| Composant | Technologie | Rôle |
+|---|---|---|
+| Infrastructure | Docker Compose | Réseau et services reproductibles |
+| Collecte / ETL | Scala 2.13.18, sbt 1.12.12 | Code, compilation et packaging |
+| Calcul distribué | Apache Spark 4.2.0 | DataFrames, validation et chargement |
+| Stockage objet | RustFS (`rustfs/rustfs:latest`), S3A | Data Lake brut et propre |
+| Format de données | Apache Parquet | Stockage colonnaire |
+| Entrepôt | PostgreSQL 16, JDBC | Tables de faits et dimensions |
+| Dashboard | Python ≥ 3.12, uv, Streamlit, Plotly | Interface et visualisations |
+| Accès SQL | Psycopg, pandas | Exécution SQL et agrégats |
+| Configuration | `.env`, `Config.scala`, python-dotenv | Paramètres partagés |
+| Tests | ScalaTest, pytest, psql | Tests unitaires et intégration |
+
+Les versions Scala/Spark et les images Docker sont définies dans [`.env`](.env). Les versions Python du dashboard sont verrouillées dans [`uv.lock`](exo4_dashboard/uv.lock). Le tag `latest` de RustFS est flottant : ce composant n'est pas figé à un digest dans la configuration actuelle.
+
+## Organisation du dépôt
+
+```text
+.
+├── .env                              # Configuration commune
+├── docker-compose.yml                 # RustFS, PostgreSQL, Spark Master et workers
+├── config/
+│   └── Config.scala                   # Configuration Scala partagée
+├── scripts/
+│   └── submit-spark.sh                # Soumission Spark distribuée
+├── exo1_data_retrieval/
+│   ├── build.sbt
+│   └── src/main/scala/Main.scala
+├── exo2_data_ingestion/
+│   ├── build.sbt
+│   ├── src/main/scala/
+│   │   ├── Main.scala
+│   │   ├── Contrat.scala
+│   │   └── Entrepot.scala
+│   └── src/test/scala/MainSpec.scala
+├── exo3_sql_olap/
+│   ├── creation.sql
+│   └── insertion.sql
+├── exo4_dashboard/
+│   ├── app.py
+│   ├── database.py
+│   ├── queries.py
+│   ├── queries.sql
+│   ├── pyproject.toml
+│   ├── uv.lock
+│   └── tests/test_queries.py
+├── exo5_ml_prediction_service/        # À développer
+├── docs/                             # Contrat, modèle, validations et captures
+├── data/raw/                         # Données locales, générées et ignorées par Git
+├── AGENTS.md                         # Conventions de développement
+└── README.md
+```
+
+Le fichier historique `spark-defaults.conf` est conservé dans le dépôt, mais n'est pas utilisé par la recette de lancement actuelle. La configuration Spark/S3A est construite par `Config.scala` et le script de soumission.
+
+## Installation et configuration
+
+### 1. Prérequis
+
+- Git et Docker avec Docker Compose v2 (Docker Desktop sous Windows/macOS).
+- JDK 17 ou 21 ; sbt disponible dans le terminal. Ne pas supprimer les options JVM `--add-opens` des projets Scala.
+- [uv](https://docs.astral.sh/uv/) pour les modules Python ; une version de Python compatible avec `requires-python` du projet dashboard (≥ 3.12). uv peut gérer l'installation de Python si nécessaire.
+- Accès Internet aux dépôts d'images, aux dépendances Maven/Python et à la source NYC TLC.
+- Espace disque pour les images, les volumes, les dépendances et les datasets. Prévoir davantage de mémoire Docker que les 4 GiB déclarés par les workers, afin de laisser de la place au driver, à PostgreSQL et à RustFS (par exemple 8 GiB si le poste le permet).
+
+Sous Windows, Docker Desktop utilise généralement WSL 2. Si WSL n'est pas installé, ouvrir un PowerShell administrateur et exécuter `wsl --install --no-distribution`, puis redémarrer si demandé. Utiliser **CMD ou PowerShell** pour sbt, pas Git Bash si sbt n'y est pas accessible.
+
+Vérifier les outils :
+
+```console
+git --version
+docker --version
+docker compose version
+java -version
+uv --version
+```
+
+La compilation des modules ci-dessous vérifie également sbt et le JDK. En cas de besoin, `uv python install 3.12` installe un interpréteur compatible.
+
+### 2. Récupérer le dépôt
+
+Sur un nouveau poste :
+
+```console
+git clone https://github.com/EmineOA/projet_big_data_cytech_26.git
+cd projet_big_data_cytech_26
+```
+
+Sur un dépôt existant, vérifier d'abord que le travail local est enregistré :
+
+```console
+git status
+git switch main
+git pull --ff-only origin main
+```
+
+Toutes les commandes Docker suivantes se lancent depuis la racine du dépôt. Les commandes sbt et uv se lancent depuis le module concerné.
+
+### 3. Configuration centralisée
+
+Le fichier [`.env`](.env) est déjà fourni avec des valeurs de développement local. Il est lu par Docker Compose, les modules Scala et le dashboard Python. Il ne faut pas recopier les identifiants dans le code ou ajouter de vrais secrets dans Git.
+
+| Paramètre | Valeur par défaut / rôle |
+|---|---|
+| `NYC_DEFAULT_MONTH` | `2024-01` |
+| `NYC_FILE_PREFIX` | `yellow_tripdata_` |
+| `DATA_RAW_DIR` | `./data/raw` |
+| `PROJECT_CONTAINER_ROOT` | `/workspace` |
+| `CONTAINER_RAW_DIR` | `/data/raw` |
+| `RAW_BUCKET`, `CLEAN_BUCKET` | `nyc-raw`, `nyc-clean` |
+| `HOST_ADDRESS` | `localhost` (accès depuis l'hôte) |
+| `POSTGRES_DB` | `nyc_dw` |
+| `SPARK_WORKER_CORES`, `SPARK_WORKER_MEMORY` | `2`, `2g` par worker |
+| `SPARK_EXECUTOR_CORES`, `SPARK_EXECUTOR_MEMORY` | `2`, `1g` par executor |
+
+Les identifiants de développement sont dans les clés `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `POSTGRES_USER` et `POSTGRES_PASSWORD`. Le compte RustFS de démonstration utilise `rustfsadmin` / `rustfsadmin` ; PostgreSQL utilise `postgres` / `postgres` par défaut. Ne pas exposer cette configuration sur un réseau public.
+
+#### Adresses des services
+
+| Service | Depuis le poste hôte | Depuis `spark-net` |
+|---|---|---|
+| RustFS API S3 | `http://localhost:9000` | `http://rustfs:9000` |
+| RustFS console | [localhost:9001](http://localhost:9001) | `http://rustfs:9001` |
+| PostgreSQL | `localhost:5432` | `postgres:5432` |
+| Spark Master | `spark://localhost:7077` (port publié) | `spark://spark-master:7077` |
+| Spark Master UI | [localhost:8080](http://localhost:8080) | `http://spark-master:8080` |
+| Spark Worker 1 UI | [localhost:8081](http://localhost:8081) | `http://spark-worker-1:8081` |
+| Spark Worker 2 UI | [localhost:8082](http://localhost:8082) | `http://spark-worker-2:8081` |
+| Streamlit (sur l'hôte) | [localhost:8501](http://localhost:8501) | Non déployé dans Compose |
+
+Les adresses sont celles des valeurs par défaut. En cas de conflit, modifier le port **publié** correspondant dans `.env` (par exemple `POSTGRES_HOST_PORT=5433`) puis relancer Compose. Les ports internes et publiés n'ont pas besoin d'être identiques. Dans un conteneur, `localhost` désigne ce conteneur et non le PC.
+
+## Tutoriel : lancer le pipeline
+
+Les exemples utilisent janvier 2024 et les valeurs par défaut de `.env`. Pour une autre période, remplacer `2024-01` par le mois voulu, puis adapter les dates des requêtes de vérification. Pour des identifiants ou des chemins personnalisés, adapter également les commandes qui mentionnent explicitement leurs valeurs par défaut.
+
+### Étape 1 — Démarrer l'infrastructure
+
+Depuis la racine, créer le dossier de données s'il n'existe pas.
+
+Windows CMD :
+
+```cmd
+if not exist data\raw mkdir data\raw
+```
+
+PowerShell ou Linux/macOS, respectivement : `New-Item -ItemType Directory -Force data/raw` ou `mkdir -p data/raw`.
+
+```console
+docker compose config --quiet
+docker compose up -d
+docker compose ps
+```
+
+Les cinq services doivent être actifs : `rustfs`, `postgres`, `spark-master`, `spark-worker-1`, `spark-worker-2`. La commande `config --quiet` vérifie la configuration ; elle ne teste pas la disponibilité des services.
+
+Ouvrir [Spark Master](http://localhost:8080) : les deux workers doivent être `ALIVE`, avec 4 cœurs et 4 GiB déclarés au total. Tester PostgreSQL :
+
+```console
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT 1;"
+```
+
+Attendu : `1`. Si le service vient juste de démarrer et n'est pas prêt, vérifier ses logs puis réessayer.
+
+### Étape 2 — Créer le bucket brut
+
+Ouvrir [la console RustFS](http://localhost:9001), se connecter avec les identifiants du `.env` et créer le bucket `nyc-raw` s'il n'existe pas déjà. Le nom `nyc_raw` du sujet n'est pas accepté par le stockage S3. Ne pas recréer ni supprimer les buckets existants.
+
+Le bucket `nyc-clean` est créé par l'exercice 2 s'il manque.
+
+### Étape 3 — Préparer le Data Warehouse (exo 3)
+
+Cette étape précède l'ingestion, même si elle correspond au troisième exercice. Sur un volume PostgreSQL neuf, `creation.sql` puis `insertion.sql` sont exécutés automatiquement par le conteneur.
+
+Vérifier :
+
+```console
+docker compose exec postgres psql -U postgres -d nyc_dw -c "\dt"
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM dim_zone;"
+```
+
+Attendu : **8 tables** et **265 zones**. Sur un volume déjà initialisé auquel il manque les tables ou les référentiels, exécuter explicitement les scripts (ils sont rejouables pour le schéma actuel) :
+
+```console
+docker compose exec postgres psql -U postgres -d nyc_dw -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/creation.sql
+docker compose exec postgres psql -U postgres -d nyc_dw -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/insertion.sql
+```
+
+`dim_date` et `fait_course` restent vides tant que le job d'ingestion n'a pas chargé de données.
+
+### Étape 4 — Collecter les données (exo 1)
+
+Compiler depuis le module Scala, puis revenir à la racine :
+
+```console
+cd exo1_data_retrieval
+sbt clean package
+cd ..
+```
+
+Soumettre au cluster :
+
+```console
+docker compose exec spark-master bash /workspace/scripts/submit-spark.sh exo1 2024-01
+```
+
+Le script trouve le JAR sous `target/scala-2.13/` et résout les dépendances Spark/S3A nécessaires. Le premier lancement nécessite un accès aux dépôts Maven depuis le conteneur.
+
+Sorties attendues pour janvier 2024 :
+
+```text
+Spark Master : spark://spark-master:7077
+Téléchargé en local : /data/raw/yellow_tripdata_2024-01.parquet
+OK : s3a://nyc-raw/yellow_tripdata_2024-01.parquet contient 2964624 courses
+```
+
+Vérifier également la présence du fichier dans `data/raw/` sur le PC et de l'objet dans `nyc-raw`. Sur Spark Master, retrouver l'application `Exo1 - NYC Data Retrieval` et contrôler ses executors pendant le job ou son état terminé.
+
+Pour tester le mode direct :
+
+```console
+docker compose exec spark-master bash /workspace/scripts/submit-spark.sh exo1 2024-01 --direct
+```
+
+Il écrase l'objet du même mois dans RustFS sans réécrire le fichier local. Comparer, si nécessaire, la date de modification ou le hash du fichier local avant et après le test.
+
+### Étape 5 — Nettoyer et alimenter les deux destinations (exo 2)
+
+S'assurer que le parquet brut du mois est présent et que les tables SQL existent. Lancer les tests et compiler :
+
+```console
+cd exo2_data_ingestion
+sbt clean test package
+cd ..
+```
+
+Attendu : **34 tests ScalaTest réussis**. Soumettre ensuite le job unique :
+
+```console
+docker compose exec spark-master bash /workspace/scripts/submit-spark.sh exo2 2024-01
+```
+
+Contrôler dans les logs :
+
+```text
+Spark Master : spark://spark-master:7077
+Lignes lues : 2964624
+Lignes valides : 2724055
+Lignes rejetées : 240569 (8,1 %)
+```
+
+Le séparateur décimal de la proportion peut varier selon la locale JVM. Les lignes `Branche 1 OK` et `Branche 2 OK` doivent annoncer chacune 2 724 055 courses pour janvier 2024. La console RustFS doit montrer le dataset `nyc-clean/yellow_tripdata_2024-01.parquet/` et ses fichiers de partition. Le job compte les lignes du dataset propre après écriture.
+
+Vérifier la base analytique :
+
+```console
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM fait_course WHERE date_id BETWEEN 20240101 AND 20240131;"
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM dim_date WHERE annee = 2024 AND mois = 1;"
+```
+
+Attendu : `2724055` faits et `31` dates. Le nombre de dates ajoutées dans le log peut être nul si elles existent déjà.
+
+### Étape 6 — Démarrer le dashboard (exo 4)
+
+Une fois PostgreSQL alimenté :
+
+```console
+cd exo4_dashboard
+uv sync --locked
+uv run pytest
+uv run streamlit run app.py
+```
+
+Ouvrir [http://localhost:8501](http://localhost:8501). Le navigateur doit afficher les KPI, les deux filtres et les quatre graphiques. Sélectionner la période du 01/01/2024 au 31/01/2024 et tous les arrondissements pour reproduire les résultats de référence. Le dashboard est lancé localement, pas dans un sixième conteneur Docker.
+
+Arrêter Streamlit avec `Ctrl+C` dans le terminal, puis `cd ..` pour revenir à la racine.
+
+### Ordre d'exécution récapitulatif
+
+```mermaid
+flowchart TD
+    A["Cloner le dépôt et vérifier les outils"] --> B["docker compose up -d"]
+    B --> C["Vérifier les 2 workers et PostgreSQL"]
+    C --> D["Créer nyc-raw si absent"]
+    D --> E["Vérifier / initialiser le schéma SQL"]
+    E --> F["Compiler et soumettre exo 1"]
+    F --> G["Vérifier le Parquet brut"]
+    G --> H["Tester, compiler et soumettre exo 2"]
+    H --> I["Vérifier nyc-clean et fait_course"]
+    I --> J["uv sync + pytest"]
+    J --> K["Lancer Streamlit et tester les filtres"]
+```
+
+### Alternative — exécuter Scala en mode local
+
+Pour le développement et le diagnostic, `sbt run` reste possible. Lancer RustFS et PostgreSQL depuis la racine, puis exécuter depuis le module approprié :
+
+```console
+docker compose up -d rustfs postgres
+cd exo1_data_retrieval
+sbt "run 2024-01"
+sbt "run 2024-01 --direct"
+cd ..
+cd exo2_data_ingestion
+sbt "run 2024-01"
+cd ..
+```
+
+Les deux modes utilisent `.env`. Le mode local se connecte aux ports de l'hôte et utilise `local[*]` par défaut ; il ne valide pas l'utilisation des workers Docker. Pour la démonstration du calcul distribué, privilégier la recette `spark-submit`.
+
+## Tests et vérifications
+
+### 1. Tests unitaires
+
+| Module | Commande (depuis le module) | Résultat de référence | Périmètre |
+|---|---|---|---|
+| Exo 1 | `sbt clean package` | Compilation réussie | Pas de suite de tests dédiée actuellement ; test d'intégration par collecte et relecture |
+| Exo 2 | `sbt clean test package` | 34 tests réussis | Contrat, contrôles et transformations du pipeline |
+| Exo 4 | `uv sync --locked` puis `uv run pytest` | 12 tests réussis | Chargement des requêtes, paramètres, dates et filtres |
+
+Les tests Python du dashboard sont des tests unitaires des requêtes et paramètres ; ils ne prouvent pas à eux seuls la connexion PostgreSQL ou le rendu du navigateur. Les étapes suivantes complètent cette validation.
+
+### 2. Requêtes SQL de contrôle
+
+Depuis la racine :
+
+```console
+docker compose exec postgres psql -U postgres -d nyc_dw -c "\dt"
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM dim_zone;"
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM fait_course WHERE date_id BETWEEN 20240101 AND 20240131;"
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM dim_date WHERE annee = 2024 AND mois = 1;"
+```
+
+Contrôle des KPI (janvier 2024) :
+
+```console
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) AS courses, ROUND(SUM(total_amount), 2) AS montant_total, ROUND(AVG(total_amount), 2) AS prix_moyen, ROUND(AVG(trip_distance), 2) AS distance_moyenne FROM fait_course WHERE date_id BETWEEN 20240101 AND 20240131;"
+```
+
+Tester ensuite **les requêtes réellement utilisées par l'application**. La variable `arrondissement_id=0` signifie tous les arrondissements.
+
+Windows CMD :
+
+```cmd
+docker compose exec -T postgres psql -U postgres -d nyc_dw -v ON_ERROR_STOP=1 -v date_debut=20240101 -v date_fin=20240131 -v arrondissement_id=0 -f - < exo4_dashboard\queries.sql
+```
+
+PowerShell :
+
+```powershell
+Get-Content -Raw -Encoding UTF8 exo4_dashboard/queries.sql | docker compose exec -T postgres psql -U postgres -d nyc_dw -v ON_ERROR_STOP=1 -v date_debut=20240101 -v date_fin=20240131 -v arrondissement_id=0 -f -
+```
+
+Linux/macOS :
+
+```bash
+docker compose exec -T postgres psql -U postgres -d nyc_dw -v ON_ERROR_STOP=1 -v date_debut=20240101 -v date_fin=20240131 -v arrondissement_id=0 -f - < exo4_dashboard/queries.sql
+```
+
+Attendu : aucune erreur SQL ; les sept requêtes retournent les bornes, les arrondissements, les KPI et les quatre agrégats métier. Avec un autre identifiant d'arrondissement ou une période plus courte, les résultats doivent porter sur le même périmètre pour tous les indicateurs.
+
+### 3. Résultats de référence — janvier 2024
+
+| Indicateur | Valeur de référence |
+|---|---:|
+| Courses brutes | 2 964 624 |
+| Courses conformes | 2 724 055 (91,9 %) |
+| Courses rejetées | 240 569 (8,1 %) |
+| Lignes du dataset `nyc-clean` | 2 724 055 |
+| Faits PostgreSQL pour le mois | 2 724 055 |
+| Dates du mois | 31 |
+| Zones de référence | 265 |
+| Montant total facturé | 74 662 123,40 $ |
+| Prix moyen | 27,41 $ |
+| Distance moyenne | 3,30 miles |
+
+Ces chiffres sont les références documentées pour ce mois et cette version du contrat. Les comptages d'ingestion sont issus des validations du groupe ; les KPI sont ceux observés sur la première version du dashboard. Ils ne constituent pas une nouvelle campagne de mesures ni un benchmark de performance. Si NYC TLC révise le fichier source ou si les règles de validation évoluent, les résultats peuvent changer. Voir [validation-tests.md](docs/validation-tests.md) et [le README du dashboard](exo4_dashboard/README.md) pour la provenance et le niveau de preuve.
+
+### 4. Vérifications fonctionnelles et distribuées
+
+À cocher après exécution sur le poste utilisé :
+
+- [ ] Les cinq conteneurs sont démarrés et les deux workers Spark sont `ALIVE`.
+- [ ] L'application Spark est soumise à `spark://spark-master:7077` et des executors sont alloués sur les workers (preuve dans l'UI Spark ou les logs).
+- [ ] L'exo 1 écrit le Parquet local puis l'objet S3A ; le mode `--direct` ne modifie pas le fichier local.
+- [ ] Les 34 tests ScalaTest et les 12 tests pytest réussissent.
+- [ ] Le total des conformes et rejetés correspond au nombre de lignes brutes.
+- [ ] Les deux branches de l'exo 2 annoncent le même nombre de courses conformes.
+- [ ] Les huit tables PostgreSQL sont présentes et les référentiels sont alimentés.
+- [ ] Les requêtes `queries.sql` passent sans erreur.
+- [ ] Les quatre KPI et quatre graphiques s'affichent dans Streamlit.
+- [ ] Les filtres de dates et d'arrondissement modifient de façon cohérente tous les résultats ; un périmètre vide est géré sans erreur.
+- [ ] Les nombres de courses agrégés par heure, arrondissement, jour et paiement totalisent chacun le nombre de courses sélectionné. Les pourcentages de paiement peuvent présenter un écart minime à 100 % dû aux arrondis.
+- [ ] Le bouton d'actualisation recharge les données sans erreur de widgets ni de cache.
+
+### 5. Vérifier la réexécution sans doublons
+
+Lorsque aucun autre job n'est en cours, relancer **l'exo 2** pour le même mois et contrôler les comptes :
+
+```console
+docker compose exec spark-master bash /workspace/scripts/submit-spark.sh exo2 2024-01
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM fait_course WHERE date_id BETWEEN 20240101 AND 20240131;"
+docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM dim_date WHERE annee = 2024 AND mois = 1;"
+```
+
+Attendu après un rerun réussi : toujours 2 724 055 faits, 31 dates, et le même nombre de lignes nettoyées dans RustFS. Les faits du mois sont supprimés puis réinsérés ; la dimension temporelle ajoute uniquement les dates manquantes. Ce contrôle confirme l'absence de duplication du volume lors d'une réexécution réussie, pas une garantie d'unicité métier absolue.
+
+> **Attention :** la suppression puis l'insertion JDBC ne constituent pas une transaction atomique de bout en bout. Un échec intermédiaire peut laisser le mois incomplet ; ne pas exécuter deux ingestions concurrentes pour la même période. La revalidation distribuée de l'idempotence après la PR #74 reste à archiver explicitement dans la documentation de tests.
+
+## Dépannage
+
+| Symptôme | Vérification / solution |
+|---|---|
+| Docker inaccessible | Ouvrir Docker Desktop, vérifier `docker info` et WSL 2 sous Windows. |
+| Port déjà occupé | Modifier le port hôte correspondant dans `.env`, puis `docker compose up -d`. Pour Streamlit, choisir par exemple `uv run streamlit run app.py --server.port 8502`. |
+| `NoSuchBucketException` (exo 1) | Créer `nyc-raw` dans RustFS, vérifier le nom et les identifiants. |
+| `InvalidBucketName` | Employer `nyc-raw`, pas `nyc_raw`. |
+| `JAR absent` | Exécuter `sbt clean package` dans le bon module ; vérifier le montage `/workspace`. |
+| Erreur de dépendances Ivy/Maven | Vérifier le réseau et la résolution DNS depuis `spark-master`. Le répertoire Ivy temporaire est défini dans `.env`. |
+| `IllegalAccessError` / JVM incompatible | Utiliser Java 17 ou 21, conserver les `--add-opens`. |
+| Workers absents / job qui attend | Vérifier les logs Spark et la mémoire Docker ; aucun autre job ne doit monopoliser les ressources. |
+| Erreur S3A ou JDBC en mode distribué | Vérifier l'adresse interne (`rustfs` ou `postgres`), pas `localhost`, et les services sur `spark-net`. |
+| Écriture impossible dans `/data/raw` | Vérifier l'existence et les droits du dossier hôte `data/raw` monté en écriture. |
+| `relation ... does not exist` | Vérifier `\dt` et rejouer les scripts SQL d'initialisation si les tables manquent. |
+| Tableau de bord vide | Vérifier le mois dans `fait_course`, les filtres, puis exécuter l'exo 2 si nécessaire. |
+| uv / import Python introuvable | Se placer dans `exo4_dashboard`, exécuter `uv sync --locked`, lancer via `uv run`. |
+
+Commandes de diagnostic depuis la racine :
+
+```console
+docker compose ps -a
+docker compose logs --tail=100 rustfs postgres
+docker compose logs --tail=100 spark-master spark-worker-1 spark-worker-2
+docker compose exec spark-master ls /workspace
+```
+
+## Arrêt et reprise
+
+Arrêter Streamlit (`Ctrl+C`). Depuis la racine, arrêter les services sans supprimer les données :
+
+```console
+docker compose stop
+```
+
+Ou supprimer les conteneurs et le réseau tout en conservant les volumes nommés :
+
+```console
+docker compose down
+```
+
+Pour reprendre : `docker compose up -d`, vérifier les services et relancer Streamlit. Les données existantes dans RustFS et PostgreSQL restent disponibles, à condition de conserver les volumes du même projet Compose. Il n'est pas nécessaire de réingérer un mois déjà chargé pour utiliser le dashboard.
+
+**Ne pas exécuter `docker compose down -v` pour un arrêt normal :** cette commande détruit les volumes de stockage RustFS et PostgreSQL. Une modification de `POSTGRES_USER`, `POSTGRES_PASSWORD` ou `POSTGRES_DB` dans `.env` ne reconfigure pas automatiquement une base déjà initialisée.
+
+## Documentation et suivi
+
+| Document | Contenu |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Conventions et organisation du travail |
+| [docs/avancement.md](docs/avancement.md) | Suivi des exercices, tickets et procédures |
+| [docs/deploiement-spark.md](docs/deploiement-spark.md) | Configuration et soumission distribuée détaillées |
+| [docs/contrat-donnees.md](docs/contrat-donnees.md) | Contrat de données et règles de validation |
+| [docs/modele.md](docs/modele.md) | Modélisation OLAP et justification du flocon |
+| [docs/validation-tests.md](docs/validation-tests.md) | Résultats des tests et limites des preuves |
+| [docs/conception-dashboard.md](docs/conception-dashboard.md) | Questions métier et choix de visualisation |
+| [exo4_dashboard/README.md](exo4_dashboard/README.md) | Recette du dashboard et tests SQL |
+| [docs/dashboard/](docs/dashboard/) | Captures du dashboard pour le rapport |
+
+Suivi : [GitHub Issues](https://github.com/EmineOA/projet_big_data_cytech_26/issues) et [Pull Requests](https://github.com/EmineOA/projet_big_data_cytech_26/pulls). Les exercices 1 à 4 sont clôturés après les PR #73, #74, #75 et les PR du dashboard jusqu'à #81. Prochaine priorité : [exercice 5 (#18)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/18), puis [rapport final (#13)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/13). L'orchestration [#65](https://github.com/EmineOA/projet_big_data_cytech_26/issues/65) reste facultative.
+
+Conventions : travailler sur une branche dédiée, tester avant fusion et documenter les résultats réellement observés. Conserver les fichiers de verrouillage uv ; ne pas committer les datasets, environnements virtuels, caches Python, classes compilées ou véritables secrets. Si une exploration en notebook est nécessaire, utiliser Marimo, pas Jupyter. Les scripts d'entraînement et d'inférence seront des scripts Python.
+
+### Rendu
+
+Échéance annoncée dans le dépôt : **lundi 21 décembre 2026 à 06:00**. Prévoir les Pull Requests vers `main`, le mini-rapport décrivant les cinq exercices avec captures du dashboard et justification du modèle ML, ainsi que les livrables demandés (code et rapport zippés sur Teams, rapport dans `docs/` et envoi par mail selon le suivi du projet). Le README ne remplace pas le rapport final.
