@@ -100,9 +100,23 @@ object Contrat {
     "tpep_dropoff_datetime" -> (col("tpep_dropoff_datetime") > col("tpep_pickup_datetime"))
   )
 
-  /** Les règles de ligne, dans l'ordre où les motifs de rejet sont listés. */
+  /** Règle 2.7 : codes autorisés, listes fermées du dictionnaire de données. */
+  val reglesCodes: Seq[(String, Column)] = Seq(
+    // 1 = Creative Mobile Technologies, 2 = Curb Mobility, 6 = Myle Technologies, 7 = Helix
+    "VendorID" -> col("VendorID").isin(1, 2, 6, 7),
+    // 1 Standard, 2 JFK, 3 Newark, 4 Nassau/Westchester, 5 Négocié, 6 Groupe, 99 Inconnu
+    "RatecodeID" -> col("RatecodeID").isin(1, 2, 3, 4, 5, 6, 99),
+    "store_and_fwd_flag" -> col("store_and_fwd_flag").isin("Y", "N"),
+    // Zones TLC : 1 à 263, plus 264 (Unknown) et 265 (Outside of NYC)
+    "PULocationID" -> col("PULocationID").between(1, 265),
+    "DOLocationID" -> col("DOLocationID").between(1, 265),
+    // 0 Flex Fare, 1 Carte, 2 Espèces, 3 Gratuit, 4 Litige, 5 Inconnu, 6 Annulé
+    "payment_type" -> col("payment_type").isin(0, 1, 2, 3, 4, 5, 6)
+  )
+
+  /** Les règles de ligne 2.5 à 2.7, dans l'ordre où les motifs de rejet sont listés. */
   def regles(mois: String): Seq[(String, Column)] =
-    reglesDates(mois) ++ reglesNullsEtMontants
+    reglesCodes ++ reglesDates(mois) ++ reglesNullsEtMontants
 
   /** Ajoute la colonne motifs_rejet (vide si la ligne respecte tout le contrat).
     * Une valeur nulle est considérée comme non conforme. Une règle dont la colonne

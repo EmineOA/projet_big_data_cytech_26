@@ -114,10 +114,21 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     ("2.6 dates", "tpep_pickup_datetime", "décembre 2023 (hors du mois)", conforme.copy(tpep_pickup_datetime = Some(LocalDateTime.of(2023, 12, 31, 23, 50)))),
     ("2.6 dates", "tpep_dropoff_datetime", "avant la prise en charge", conforme.copy(tpep_dropoff_datetime = Some(LocalDateTime.of(2024, 1, 15, 7, 59)))),
     ("2.6 dates", "tpep_dropoff_datetime", "nulle", conforme.copy(tpep_dropoff_datetime = None)),
+    ("2.7 codes", "VendorID", "3", conforme.copy(VendorID = Some(3))),
+    ("2.7 codes", "RatecodeID", "7", conforme.copy(RatecodeID = Some(7L))),
+    ("2.7 codes", "store_and_fwd_flag", "X", conforme.copy(store_and_fwd_flag = Some("X"))),
+    ("2.7 codes", "PULocationID", "266", conforme.copy(PULocationID = Some(266))),
+    ("2.7 codes", "DOLocationID", "0", conforme.copy(DOLocationID = Some(0))),
+    ("2.7 codes", "payment_type", "7", conforme.copy(payment_type = Some(7L)))
   ).foreach { case (ticket, colonne, valeur, course) =>
     test(s"$ticket : $colonne = $valeur est rejetée") {
       assert(motifs(df(course)) == Seq(colonne))
     }
+  }
+
+  test("tous les motifs d'une même course sont conservés") {
+    val course = conforme.copy(VendorID = None, trip_distance = Some(-1.0), payment_type = Some(9L))
+    assert(motifs(df(course)) == Seq("VendorID", "payment_type", "trip_distance"))
   }
 
   test("la règle cbd_congestion_fee ne s'applique qu'aux fichiers qui ont la colonne") {
