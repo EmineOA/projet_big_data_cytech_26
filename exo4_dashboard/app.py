@@ -66,6 +66,28 @@ def load_borough_trips():
     return pd.DataFrame(rows, columns=["arrondissement", "nombre_courses"])
 
 
+@st.cache_data(ttl=300)
+def load_daily_amounts():
+    """Charge les montants facturés et les courses par jour."""
+    rows = execute_query("""
+        SELECT
+            d.date_complete AS jour,
+            SUM(f.total_amount) AS montant_total,
+            COUNT(*) AS nombre_courses
+        FROM fait_course f
+        JOIN dim_date d ON f.date_id = d.date_id
+        GROUP BY d.date_complete
+        ORDER BY jour;
+    """)
+
+    daily = pd.DataFrame(
+        rows, columns=["jour", "montant_total", "nombre_courses"]
+    )
+    daily["jour"] = pd.to_datetime(daily["jour"])
+    daily["montant_total"] = daily["montant_total"].astype(float)
+    return daily
+
+
 try:
     kpis = load_kpis()
 
@@ -144,10 +166,38 @@ try:
 
     st.plotly_chart(fig_borough, use_container_width=True)
 
+    daily_amounts = load_daily_amounts()
+
+    fig_daily = px.line(
+        daily_amounts,
+        x="jour",
+        y="montant_total",
+        title="Évolution quotidienne des montants facturés",
+        labels={
+            "jour": "Date de prise en charge",
+            "montant_total": "Montant facturé ($)",
+            "nombre_courses": "Nombre de courses",
+        },
+        hover_data={"nombre_courses": True},
+        markers=True,
+        color_discrete_sequence=["#F5C518"],
+        template="plotly_dark",
+    )
+
+    fig_daily.update_layout(
+        height=400,
+        showlegend=False,
+        yaxis=dict(tickformat=",.0f", ticksuffix=" $"),
+        xaxis=dict(tickformat="%d/%m"),
+    )
+
+    st.plotly_chart(fig_daily, use_container_width=True)
+
     if st.button("Actualiser les données"):
         load_kpis.clear()
         load_hourly_trips.clear()
         load_borough_trips.clear()
+        load_daily_amounts.clear()
         st.rerun()
 
 except Exception as error:
