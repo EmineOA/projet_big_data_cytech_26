@@ -1,3 +1,10 @@
+## Lancer le pipeline sur le cluster Spark
+
+La configuration commune est dans [`.env`](.env). Les commandes de compilation,
+de soumission distribuée et de vérification sont dans
+[`docs/deploiement-spark.md`](docs/deploiement-spark.md). Le mode `sbt run`
+reste disponible pour le développement local ; le mode distribué utilise `spark-submit`.
+
 Le code minimal pour faire fonctionner un code avec RustFS :
 ```scala
 import org.apache.spark.sql.{SparkSession, DataFrame}

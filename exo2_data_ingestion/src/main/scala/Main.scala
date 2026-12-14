@@ -13,8 +13,8 @@ import software.amazon.awssdk.services.s3.model.{CreateBucketRequest, HeadBucket
   */
 object Main {
   def main(args: Array[String]): Unit = {
-    val mois = if (args.nonEmpty && !args(0).startsWith("--")) args(0) else "2024-01"
-    val fichier = s"yellow_tripdata_$mois.parquet"
+    val mois = if (args.nonEmpty && !args(0).startsWith("--")) args(0) else Config.DefaultMonth
+    val fichier = Config.parquetName(mois)
 
     val spark = creerSession()
     println(s"Spark ${spark.version}, mois traité : $mois")
@@ -35,20 +35,7 @@ object Main {
   }
 
   /** Session Spark configurée pour lire et écrire dans RustFS par le connecteur S3A. */
-  def creerSession(): SparkSession = {
-    val spark = SparkSession.builder()
-      .appName("Exo2")
-      .master(Config.SparkMaster)
-      .config("spark.hadoop.fs.s3a.access.key", Config.S3AccessKey)
-      .config("spark.hadoop.fs.s3a.secret.key", Config.S3SecretKey)
-      .config("spark.hadoop.fs.s3a.endpoint", Config.S3Endpoint)
-      .config("spark.hadoop.fs.s3a.path.style.access", "true")
-      .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-      .config("spark.hadoop.fs.s3a.fast.upload.buffer", "bytebuffer")
-      .getOrCreate()
-    spark.sparkContext.setLogLevel("WARN")
-    spark
-  }
+  def creerSession(): SparkSession = Config.sparkSession("Exo2")
 
   /** Lit le parquet brut et affiche son schéma et ses 5 premières lignes. */
   def lireBrut(spark: SparkSession, chemin: String): DataFrame = {
@@ -90,7 +77,7 @@ object Main {
     val nom = new URI(bucket).getHost
     val s3 = S3Client.builder()
       .endpointOverride(new URI(Config.S3Endpoint.stripSuffix("/")))
-      .region(Region.US_EAST_1)
+      .region(Region.of(Config.S3Region))
       .forcePathStyle(true)
       .credentialsProvider(StaticCredentialsProvider.create(
         AwsBasicCredentials.create(Config.S3AccessKey, Config.S3SecretKey)))
