@@ -1,4 +1,5 @@
 import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.apache.spark.sql.functions._
 
 /** Job Spark de l'exercice 2 (nettoyage et ingestion), écrit ticket par ticket. */
 object Main {
@@ -11,6 +12,9 @@ object Main {
 
     // Règle 2.4 d'abord : un fichier sans les colonnes du contrat arrête le job
     val brut = Contrat.verifierColonnes(lireBrut(spark, Config.RawBucket + fichier))
+    val controle = Contrat.controler(brut, mois)
+    val bilan = Contrat.bilan(controle)
+    afficherBilan(bilan, controle)
 
     spark.stop()
   }
@@ -38,5 +42,17 @@ object Main {
     brut.printSchema()
     brut.show(5)
     brut
+  }
+
+  private def afficherBilan(bilan: Contrat.Bilan, controle: DataFrame): Unit = {
+    val part = 100.0 * bilan.rejetees / math.max(bilan.total, 1)
+    println(s"Lignes lues : ${bilan.total}")
+    println(s"Lignes valides : ${bilan.valides}")
+    println(f"Lignes rejetées : ${bilan.rejetees} ($part%.1f %%)")
+    println("Lignes non conformes par colonne (une ligne peut enfreindre plusieurs règles) :")
+    controle.select(explode(col(Contrat.Motifs)).as("colonne"))
+      .groupBy("colonne").count()
+      .orderBy(desc("count"))
+      .show(30, truncate = false)
   }
 }

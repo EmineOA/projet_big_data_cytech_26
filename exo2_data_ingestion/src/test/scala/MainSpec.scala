@@ -135,4 +135,11 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     assert(motifs(df(conforme).withColumn("cbd_congestion_fee", lit(-0.75))) == Seq("cbd_congestion_fee"))
     assert(motifs(df(conforme).withColumn("cbd_congestion_fee", lit(0.75))).isEmpty)
   }
+
+  // 2.8 · lignes valides et rejetées
+
+  test("2.8 bilan : total, valides et rejetées, valides + rejetées = total") {
+    val data = df(conforme, conforme.copy(VendorID = Some(3)), conforme.copy(trip_distance = None, extra = Some(-1.0)))
+    assert(Contrat.bilan(Contrat.controler(data, "2024-01")) == Contrat.Bilan(total = 3, valides = 1, rejetees = 2))
+  }
 }

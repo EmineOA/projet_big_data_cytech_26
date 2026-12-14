@@ -127,4 +127,18 @@ object Contrat {
     val motifs = presentes.map { case (c, ok) => when(!coalesce(ok, lit(false)), lit(c)) }
     df.withColumn(Motifs, array_compact(array(motifs: _*)))
   }
+
+  /** Nombre de lignes lues, valides et rejetées après le contrôle. */
+  case class Bilan(total: Long, valides: Long, rejetees: Long)
+
+  /** Compte les lignes valides et rejetées en une seule lecture, et vérifie que leur somme
+    * est le total.
+    */
+  def bilan(controle: DataFrame): Bilan = {
+    val rejetee = size(col(Motifs)) > 0
+    val r = controle.agg(count(lit(1)), count(when(!rejetee, 1)), count(when(rejetee, 1))).head()
+    val b = Bilan(r.getLong(0), r.getLong(1), r.getLong(2))
+    require(b.valides + b.rejetees == b.total, s"valides + rejetées ne donnent pas le total : $b")
+    b
+  }
 }

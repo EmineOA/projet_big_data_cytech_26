@@ -37,12 +37,13 @@ Les noms de colonnes sont comparés sans tenir compte de la casse : le fichier �
 
 ## Règles
 
-| Règle | Ce qu'elle vérifie |
-|---|---|
-| 2.4 colonnes et types | Chaque colonne du contrat est présente, avec la bonne famille de type. Sinon le job s'arrête et liste les colonnes en faute |
-| 2.5 nulls et montants | Montants positifs ou nuls, taxes à valeurs fixes, au moins un passager, distance strictement positive |
-| 2.6 dates | Prise en charge dans le mois du fichier, arrivée strictement après la prise en charge |
-| 2.7 codes | Vendeur, code tarif, flag, zones et mode de paiement dans les listes du dictionnaire |
+| Règle | Fonction | Ce qu'elle fait |
+|---|---|---|
+| 2.4 colonnes et types | `Contrat.verifierColonnes` | Arrête le job si une colonne du contrat manque ou n'a pas la bonne famille de type. Le message liste chaque colonne en faute |
+| 2.5 nulls et montants | `Contrat.reglesNullsEtMontants` | Montants positifs ou nuls, taxes à valeurs fixes, au moins un passager, distance strictement positive |
+| 2.6 dates | `Contrat.reglesDates` | Prise en charge dans le mois du fichier, arrivée strictement après la prise en charge |
+| 2.7 codes | `Contrat.reglesCodes` | Vendeur, code tarif, flag, zones et mode de paiement dans les listes du dictionnaire |
+| 2.8 bilan | `Contrat.controler`, `Contrat.bilan` | Applique 2.5 à 2.7 (une valeur nulle est toujours non conforme), puis compte total, valides et rejetées, en vérifiant que valides + rejetées = total |
 
 ## Choix
 
@@ -51,3 +52,5 @@ Le fichier de janvier 2024 a été profilé avant d'écrire les règles :
 - **Pas de règle « total = somme des montants »** : chez le vendeur 1, `extra` contient déjà la congestion surcharge. Cette règle aurait rejeté 761 838 courses (25,7 %), la plupart à cause de cette seule convention.
 - **Les courses Flex Fare sont rejetées** : leurs 140 162 lignes (`payment_type` 0) n'ont ni passagers, ni code tarifaire, ni flag, ni surcharges (valeurs nulles).
 - **Les valeurs extrêmes sont gardées** (une distance de 15 400 miles, une course de 157 h) : le contrat ne fixe aucune borne. L'exercice 5 les filtre pour le modèle. La plus grande distance du fichier (312 722 miles) est une course Flex Fare, donc rejetée.
+
+Résultat pour janvier 2024 : 2 964 624 lignes lues, 2 724 055 valides, 240 569 rejetées (8,1 %).
