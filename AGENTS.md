@@ -52,6 +52,8 @@ Pour le dashboard et le ML, suivre les README des modules. Le modèle `models/mo
 
 Voir `docs/deploiement-spark.md` pour la recette complète, les surcharges et le mode local ; `docs/validation-tests.md` pour les résultats et leur niveau de preuve.
 
+Option Airflow : depuis la racine, `docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d --build` ; interface locale sur 8083. Voir `exo6_orchestration/README.md` pour le contrôle du DAG, les droits Docker et la recette. Ne pas lancer simultanément les jobs manuels et orchestrés. Le socket Docker est réservé à cet environnement local de confiance.
+
 ### Où est quoi (chemins depuis la racine du repo)
 
 | Dossier ou fichier | Contenu | État |
@@ -69,6 +71,7 @@ Voir `docs/deploiement-spark.md` pour la recette complète, les surcharges et le
 | `exo4_dashboard/` | Dashboard Streamlit/Plotly, `queries.sql`, filtres et KPI ; projet `uv`. Lancer `uv run streamlit run app.py` depuis le module. | voir la recette de validation dans son README |
 | `docs/dashboard/` | Captures réelles des quatre graphiques pour le rapport | voir README et #54 |
 | `exo5_ml_prediction_service/` | Lecture RustFS, entraînement scikit-learn, prédiction CLI et Streamlit sur 8502 ; projet `uv` | validé sur le poste du groupe ; voir README ML |
+| `exo6_orchestration/` | DAG Airflow, tâches Spark, contrôles et tests ; overlay `docker-compose.airflow.yml` | recette réelle à confirmer |
 | `data/raw/` | Parquets téléchargés, ignorés par Git | créé par l'exo 1 classique |
 | `docs/avancement.md` | État des tickets et commandes de reprise | à mettre à jour à chaque ticket |
 | `docs/deploiement-spark.md` | Recette de déploiement | fait |

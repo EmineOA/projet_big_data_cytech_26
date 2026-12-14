@@ -4,7 +4,7 @@ Pipeline Big Data de bout en bout sur les courses de taxis jaunes de New York : 
 
 Projet pédagogique Cy Tech · Données [NYC Taxi & Limousine Commission (TLC)](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
 
-> **État au 14 décembre 2026 :** les exercices 1 à 4 sont intégrés dans `main` et leurs tickets sont clôturés. L'exercice 5 est validé sur le poste du groupe et fait l'objet de la PR de finalisation. L'exercice 6 (orchestration) est facultatif et non implémenté. La procédure ci-dessous permet de reproduire le pipeline actuel sur un nouveau poste.
+> **État au 14 décembre 2026 :** les exercices 1 à 5 sont intégrés dans `main` et leurs tickets sont clôturés (PR #82 pour le ML). L'extension facultative Airflow de l'exercice 6 est implémentée ; sa recette réelle sur Docker reste à confirmer. La procédure ci-dessous permet de reproduire le pipeline actuel sur un nouveau poste.
 
 ## Sommaire
 
@@ -40,11 +40,14 @@ flowchart TD
     DW -->|Agrégations SQL| E4["Exo 4 — Dashboard<br/>Streamlit / Plotly"]
     CLEAN --> E5["Exo 5 — Machine Learning<br/>PyArrow / scikit-learn"]
     E5 --> PRED["Prédiction du prix<br/>CLI / Streamlit :8502"]
+    AF["Exo 6 — Airflow<br/>Orchestration facultative"] -.->|Planification| E1
+    AF -.->|Ordonnancement| E2
     CFG["Configuration racine .env"] -.-> E1
     CFG -.-> E2
     CFG -.-> DW
     CFG -.-> E4
     CFG -.-> E5
+    CFG -.-> AF
 ```
 
 Les deux branches de l'exercice 2 utilisent **le même DataFrame conforme** : l'alimentation de PostgreSQL ne dépend pas d'une relecture du Parquet nettoyé. Les lignes non conformes sont exclues des deux destinations et comptabilisées dans les logs ; il n'existe pas de bucket de quarantaine dédié dans la version actuelle.
@@ -69,12 +72,15 @@ flowchart LR
         end
         W1["spark-worker-1<br/>2 cœurs / 2 GiB<br/>Executor"]
         W2["spark-worker-2<br/>2 cœurs / 2 GiB<br/>Executor"]
+        AF["Airflow optionnel<br/>standalone"]
         R[("RustFS<br/>9000")]
         P[("PostgreSQL<br/>5432")]
         RV["Volume rustfs-data"]
         PV["Volume postgres-data"]
         SM -->|Allocation| W1
         SM -->|Allocation| W2
+        AF -.->|docker exec| SUB
+        AF -.->|Contrôle psql| P
         SUB -->|Soumission| SM
         SUB <-->|Pilotage des tâches| W1
         SUB <-->|Pilotage des tâches| W2
@@ -93,6 +99,7 @@ flowchart LR
     DASH -->|Port publié 5432 / SQL| P
     R -->|Port publié 9000 / S3| ML
     ENV -.-> ML
+    BROWSER -->|Port publié 8083| AF
 ```
 
 Les deux workers déclarent au total **4 cœurs et 4 GiB**. Le script demande des executors de 2 cœurs et 1 GiB chacun, avec un maximum de 4 cœurs pour l'application. L'allocation effective se vérifie dans l'interface Spark.
@@ -107,8 +114,8 @@ Dans l'exercice 1, le transfert HTTP et la copie vers RustFS sont effectués par
 | 2 — Data Ingestion | Contrat de données, validation, transformation et chargement | `nyc-raw` | `nyc-clean` et `nyc_dw` | Terminé |
 | 3 — SQL OLAP | Modélisation multidimensionnelle et référentiels | Dictionnaire TLC et zones | Schéma en flocon PostgreSQL | Terminé |
 | 4 — Data Visualisation | Analyse décisionnelle | `nyc_dw` | Dashboard Streamlit | Terminé |
-| 5 — Machine Learning | Entraînement et inférence du prix | `nyc-clean` | Modèle Joblib, CLI et Streamlit | Validé sur le poste du groupe |
-| 6 — Orchestration | Planification et supervision des jobs | Jobs du pipeline | Workflows automatisés | Facultatif, non implémenté |
+| 5 — Machine Learning | Entraînement et inférence du prix | `nyc-clean` | Modèle Joblib, CLI et Streamlit | Terminé |
+| 6 — Orchestration | Planification et supervision des jobs | Jobs du pipeline | DAG Airflow, logs et métriques | Facultatif, recette réelle à confirmer |
 
 ### 1 — Collecter les données
 
@@ -270,6 +277,27 @@ Le seuil de 10 USD est atteint sur ce jeu de test. L'artefact Joblib a été rec
 
 Voir le [README ML](exo5_ml_prediction_service/README.md) et les [résultats détaillés](docs/ml/README.md).
 
+### 6 — Orchestrer automatiquement les traitements (facultatif)
+
+Le module [`exo6_orchestration/`](exo6_orchestration/) ajoute Airflow 3.4.1 en mode standalone via un overlay Compose. Il réutilise le script de soumission des jobs Scala ; Spark conserve le calcul distribué. Le DAG est planifié le 15 de chaque mois à 03:00 UTC, avec un décalage de trois mois pour laisser le temps à la source TLC de publier le dataset. Un mois peut aussi être choisi manuellement. Un seul run est actif à la fois, sans rattrapage automatique.
+
+```mermaid
+flowchart LR
+    A["Mois manuel ou calendrier"] --> B["choisir_mois"]
+    B --> C["collecte_spark — exo 1"]
+    C --> D["ingestion_spark — exo 2"]
+    D --> E["verifier_sorties — SQL"]
+    E --> F["Logs, XCom, compteurs et durées"]
+```
+
+Après compilation des JAR et initialisation du pipeline, depuis la racine :
+
+```console
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d --build
+```
+
+Ouvrir http://localhost:8083 et déclencher `nyc_taxi_integration` avec le mois `2024-01`. Les compteurs attendus sont ceux de l'exercice 2 ; consulter le [guide Airflow](exo6_orchestration/README.md) pour les prérequis, les tests, le login, la supervision, les limites et l'arrêt. L'interface est limitée à localhost car le socket Docker est monté dans le conteneur Airflow. Cette configuration est réservée à un environnement pédagogique de confiance. DataHub reste hors périmètre.
+
 ## Stack technique
 
 | Composant | Technologie | Rôle |
@@ -284,6 +312,7 @@ Voir le [README ML](exo5_ml_prediction_service/README.md) et les [résultats dé
 | Accès SQL | Psycopg, pandas | Exécution SQL et agrégats |
 | Machine Learning | PyArrow, NumPy, pandas, scikit-learn, Joblib | Lecture Parquet, entraînement, sauvegarde et inférence |
 | Qualité Python ML | pytest, Flake8, Pyment | Tests et documentation NumpyDoc |
+| Orchestration facultative | Apache Airflow 3.4.1, Docker CLI | Planification, logs, vérification des jobs |
 | Configuration | `.env`, `Config.scala`, python-dotenv | Paramètres partagés |
 | Tests | ScalaTest, pytest, psql | Tests unitaires et intégration |
 
@@ -295,6 +324,7 @@ Les versions Scala/Spark et les images Docker sont définies dans [`.env`](.env)
 .
 ├── .env                              # Configuration commune
 ├── docker-compose.yml                 # RustFS, PostgreSQL, Spark Master et workers
+├── docker-compose.airflow.yml          # Extension facultative Airflow
 ├── config/
 │   └── Config.scala                   # Configuration Scala partagée
 ├── scripts/
@@ -328,6 +358,7 @@ Les versions Scala/Spark et les images Docker sont définies dans [`.env`](.env)
 │   ├── pyproject.toml / uv.lock
 │   ├── tests/
 │   └── models/                       # Artefacts locaux générés, ignorés par Git
+├── exo6_orchestration/                # DAG Airflow, tests et guide
 ├── docs/                             # Contrat, modèle, validations et captures
 ├── data/raw/                         # Données locales, générées et ignorées par Git
 ├── AGENTS.md                         # Conventions de développement
@@ -702,6 +733,7 @@ Ces chiffres sont les références documentées pour ce mois et cette version du
 - [ ] La RMSE test est inférieure à 10 USD et le rechargement est vérifié.
 - [ ] Le CLI rejette une distance négative ; la démo Streamlit reproduit le résultat CLI sur le même artefact.
 - [ ] Les tests ML, Flake8 et la recette Pyment passent.
+- [ ] (Option) Le DAG Airflow passe les quatre tâches et affiche des compteurs cohérents ; vérifier la prochaine exécution.
 
 ### 5. Vérifier la réexécution sans doublons
 
@@ -748,7 +780,7 @@ docker compose exec spark-master ls /workspace
 
 ## Arrêt et reprise
 
-Arrêter Streamlit (`Ctrl+C`). Depuis la racine, arrêter les services sans supprimer les données :
+Arrêter Streamlit (`Ctrl+C`). Si Airflow a été démarré, attendre la fin des jobs puis arrêter les services avec `docker compose -f docker-compose.yml -f docker-compose.airflow.yml stop`. Sans Airflow, depuis la racine, arrêter les services sans supprimer les données :
 
 ```console
 docker compose stop
@@ -779,8 +811,10 @@ Pour reprendre : `docker compose up -d`, vérifier les services et relancer Stre
 | [docs/dashboard/](docs/dashboard/) | Captures du dashboard pour le rapport |
 | [exo5_ml_prediction_service/README.md](exo5_ml_prediction_service/README.md) | Recette ML complète |
 | [docs/ml/](docs/ml/) | Résultats et preuves ML |
+| [exo6_orchestration/README.md](exo6_orchestration/README.md) | Orchestration Airflow facultative et recette |
+| [docs/orchestration/](docs/orchestration/) | Preuves et résultats à archiver |
 
-Suivi : [GitHub Issues](https://github.com/EmineOA/projet_big_data_cytech_26/issues) et [Pull Requests](https://github.com/EmineOA/projet_big_data_cytech_26/pulls). Les exercices 1 à 4 sont clôturés après les PR #73, #74, #75 et les PR du dashboard jusqu'à #81. La PR de finalisation ML vise les tickets #55 à #64 et #18. Prochaine priorité : [rapport final (#13)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/13). L'orchestration [#65](https://github.com/EmineOA/projet_big_data_cytech_26/issues/65) reste facultative.
+Suivi : [GitHub Issues](https://github.com/EmineOA/projet_big_data_cytech_26/issues) et [Pull Requests](https://github.com/EmineOA/projet_big_data_cytech_26/pulls). Les exercices 1 à 4 sont clôturés après les PR #73, #74, #75 et les PR du dashboard jusqu'à #81. La PR #82 a clôturé les tickets #55 à #64 et #18. Prochaine priorité : [rapport final (#13)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/13). L'orchestration [#65](https://github.com/EmineOA/projet_big_data_cytech_26/issues/65) est facultative ; la recette réelle est à confirmer avant sa clôture.
 
 Conventions : travailler sur une branche dédiée, tester avant fusion et documenter les résultats réellement observés. Conserver les fichiers de verrouillage uv ; ne pas committer les datasets, environnements virtuels, caches Python, classes compilées ou véritables secrets. Si une exploration en notebook est nécessaire, utiliser Marimo, pas Jupyter. Les scripts d'entraînement et d'inférence sont des scripts Python.
 
