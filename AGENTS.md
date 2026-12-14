@@ -23,7 +23,7 @@ Windows : Docker Desktop a besoin de WSL 2. Dans un PowerShell administrateur : 
 Démarrer :
 1. `docker compose up -d` lance RustFS (S3 sur `localhost:9000`, console sur `localhost:9001`, identifiants `rustfsadmin` / `rustfsadmin`), Spark (master `localhost:8080`) et Postgres (Data Warehouse, `localhost:5432`, base `nyc_dw`, `postgres` / `postgres`). Tester sans `psql` : `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT 1"`. Port 5432 déjà pris (Postgres local) : changer le premier chiffre dans `docker-compose.yml` (`"127.0.0.1:5433:5432"`). Spark joint la base par `postgres:5432`. `docker compose down -v` efface la base et le bucket. `POSTGRES_*` ne compte qu'au premier démarrage du volume.
 2. Créer le bucket `nyc-raw` dans la console RustFS avant le premier envoi. `nyc_raw` (le nom du sujet) est refusé : HTTP 400 `InvalidBucketName`. Même nom dans `Main.scala`.
-3. Lancer un exo : `cd exo1_data_retrieval && sbt run`. Option `--direct` : du site NYC vers RustFS sans passer par le disque. _(Pas encore testé.)_
+3. Lancer un exo : `cd exo1_data_retrieval && sbt run`. Option `--direct` : du site NYC vers RustFS sans passer par le disque. Testé le 2026-12-13 avec Java 21.
 
 Où est quoi (chemins depuis la racine du repo) :
 
@@ -31,10 +31,12 @@ Où est quoi (chemins depuis la racine du repo) :
 |---|---|---|
 | `docker-compose.yml` | RustFS, Postgres, Spark (master et 2 workers) | fait |
 | `spark-defaults.conf` | Réglages S3A de Spark pour RustFS (`http://rustfs:9000`, pour les conteneurs) | fait |
-| `exo1_data_retrieval/` | Exo 1. Projet sbt. Lancer ici : `cd exo1_data_retrieval` puis `sbt run` | code écrit par Vivien, pas encore lancé |
-| `exo1_data_retrieval/src/main/scala/Main.scala` | Télécharge le parquet NYC dans `data/raw/`, l'envoie dans le bucket `nyc-raw`, le relit avec Spark. Option `--direct` : sans passer par le disque | à vérifier (#20 à #23) |
-| `exo2_data_ingestion/` | Exo 2. Projet sbt, `build.sbt` seulement. Pas de `--add-opens` dedans : à ajouter avec le code (#24) | vide |
-| `exo3_sql_olap/` | Exo 3. Futurs `creation.sql` et `insertion.sql` | vide |
+| `exo1_data_retrieval/` | Exo 1. Projet sbt. Lancer ici : `cd exo1_data_retrieval` puis `sbt run` | code écrit par Vivien, lancé le 2026-12-13 : marche |
+| `exo1_data_retrieval/src/main/scala/Main.scala` | Télécharge le parquet NYC dans `data/raw/`, l'envoie dans le bucket `nyc-raw`, le relit avec Spark. Option `--direct` : sans passer par le disque | Q1, Q2, `--direct` et relecture vérifiés, #20 à #23 à fermer |
+| `exo2_data_ingestion/` | Exo 2. Projet sbt. Un job Spark à deux branches : `Contrat.scala` (règles 2.4 à 2.8 du contrat TLC), `Main.scala` (session, lecture du brut, branche 1 : parquet conforme dans `nyc-clean`), `Entrepot.scala` (branche 2 : `dim_date` puis `fait_course`), `Config.scala` (lit `src/main/resources/application.properties`, remplaçable par variables d'environnement). Tests dans `src/test/scala/MainSpec.scala` | fait, à relire |
+| `docs/contrat-donnees.md` | Exo 2. Contrat de données : type, null, valeurs autorisées et règle de chaque colonne | fait, à relire |
+| `exo3_sql_olap/` | Exo 3. `creation.sql` (flocon : 1 table de faits, 7 dimensions) et `insertion.sql` (données de référence, sauf `dim_date` et `fait_course` remplies par l'exo 2). Joués par Postgres quand sa base est vide, sinon voir `docs/avancement.md` | fait, à relire |
+| `docs/modele.md` | Exo 3. Grain, mesures, dimensions et niveaux, schéma, choix du flocon | fait, à relire |
 | `exo4_dashboard/` | Exo 4. Projet `uv` si Python | vide |
 | `exo5_ml_prediction_service/` | Exo 5. Projet `uv` si Python | vide |
 | `data/raw/` | Parquet téléchargé. Créé par l'exo 1, ignoré par git | absent tant que l'exo 1 n'a pas tourné |
