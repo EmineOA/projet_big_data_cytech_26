@@ -1,6 +1,31 @@
-import org.apache.spark.sql.SparkSession
+import java.time.LocalDateTime
+import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.apache.spark.sql.functions._
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
+
+/** Une course telle qu'elle arrive dans les fichiers parquet de la TLC (mêmes noms de colonnes). */
+case class Course(
+  VendorID: Option[Int],
+  tpep_pickup_datetime: Option[LocalDateTime],
+  tpep_dropoff_datetime: Option[LocalDateTime],
+  passenger_count: Option[Long],
+  trip_distance: Option[Double],
+  RatecodeID: Option[Long],
+  store_and_fwd_flag: Option[String],
+  PULocationID: Option[Int],
+  DOLocationID: Option[Int],
+  payment_type: Option[Long],
+  fare_amount: Option[Double],
+  extra: Option[Double],
+  mta_tax: Option[Double],
+  tip_amount: Option[Double],
+  tolls_amount: Option[Double],
+  improvement_surcharge: Option[Double],
+  total_amount: Option[Double],
+  congestion_surcharge: Option[Double],
+  Airport_fee: Option[Double]
+)
 
 class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
   lazy val spark: SparkSession = SparkSession.builder()
@@ -9,9 +34,58 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     .config("spark.ui.enabled", "false")
     .getOrCreate()
 
+  import spark.implicits._
+
   override def afterAll(): Unit = spark.stop()
 
-  test("la session Spark locale démarre") {
-    assert(spark.range(3).count() == 3)
+  val conforme: Course = Course(
+    VendorID = Some(2),
+    tpep_pickup_datetime = Some(LocalDateTime.of(2024, 1, 15, 8, 0, 0)),
+    tpep_dropoff_datetime = Some(LocalDateTime.of(2024, 1, 15, 8, 20, 30)),
+    passenger_count = Some(1L),
+    trip_distance = Some(3.5),
+    RatecodeID = Some(1L),
+    store_and_fwd_flag = Some("N"),
+    PULocationID = Some(161),
+    DOLocationID = Some(237),
+    payment_type = Some(1L),
+    fare_amount = Some(18.4),
+    extra = Some(1.0),
+    mta_tax = Some(0.5),
+    tip_amount = Some(4.0),
+    tolls_amount = Some(0.0),
+    improvement_surcharge = Some(1.0),
+    total_amount = Some(27.4),
+    congestion_surcharge = Some(2.5),
+    Airport_fee = Some(0.0)
+  )
+
+  def df(courses: Course*): DataFrame = courses.toDF()
+
+  // 2.4 · colonnes et types
+
+  test("2.4 colonnes : un fichier conforme passe la vérification tel quel") {
+    val data = df(conforme)
+    assert(Contrat.verifierColonnes(data) eq data)
+  }
+
+  test("2.4 colonnes : une colonne manquante donne une erreur claire") {
+    val erreur = intercept[IllegalArgumentException] {
+      Contrat.verifierColonnes(df(conforme).drop("trip_distance", "payment_type"))
+    }
+    assert(erreur.getMessage.contains("trip_distance : colonne absente"))
+    assert(erreur.getMessage.contains("payment_type : colonne absente"))
+  }
+
+  test("2.4 colonnes : un mauvais type donne une erreur claire") {
+    val erreur = intercept[IllegalArgumentException] {
+      Contrat.verifierColonnes(df(conforme).withColumn("fare_amount", lit("18.4")))
+    }
+    assert(erreur.getMessage.contains("fare_amount : type string, attendu : nombre"))
+  }
+
+  test("2.4 colonnes : cbd_congestion_fee est facultative (absente avant 2025)") {
+    assert(!df(conforme).columns.contains("cbd_congestion_fee"))
+    Contrat.verifierColonnes(df(conforme))
   }
 }

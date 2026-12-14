@@ -9,7 +9,8 @@ object Main {
     val spark = creerSession()
     println(s"Spark ${spark.version}, mois traité : $mois")
 
-    lireBrut(spark, Config.RawBucket + fichier)
+    // Règle 2.4 d'abord : un fichier sans les colonnes du contrat arrête le job
+    val brut = Contrat.verifierColonnes(lireBrut(spark, Config.RawBucket + fichier))
 
     spark.stop()
   }

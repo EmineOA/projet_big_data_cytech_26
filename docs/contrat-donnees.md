@@ -1,6 +1,6 @@
 # Contrat de données des courses Yellow Taxi (exercice 2)
 
-Source : *Data Dictionary – Yellow Taxi Trip Records* de la NYC TLC, et le schéma réel du fichier `yellow_tripdata_2024-01.parquet`.
+Source : *Data Dictionary – Yellow Taxi Trip Records* de la NYC TLC, et le schéma réel du fichier `yellow_tripdata_2024-01.parquet`. Le code est dans `exo2_data_ingestion/src/main/scala/Contrat.scala`, les tests dans `MainSpec.scala`.
 
 Une ligne valide respecte toutes les règles. Une ligne rejetée garde la liste des colonnes en faute (`motifs_rejet`), ce qui permet de compter les rejets par colonne.
 
