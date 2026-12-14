@@ -31,7 +31,7 @@ services:
       - POSTGRES_DB=nyc_dw
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      # Exo 3 : creation.sql, joué seulement si la base est vide
+      # Exo 3 : creation.sql puis insertion.sql, joués seulement si la base est vide
       - ./exo3_sql_olap:/docker-entrypoint-initdb.d:ro
     networks:
       - spark-net
