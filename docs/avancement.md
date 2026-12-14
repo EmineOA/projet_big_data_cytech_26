@@ -2,7 +2,7 @@
 
 Mis à jour le 2026-12-14. Rendu le 2026-12-21 à 6h00.
 
-Où on en est : exo 2. 24 tickets finis sur 49.
+Où on en est : exo 2. 25 tickets finis sur 49.
 
 ## Comment le travail est découpé
 
@@ -11,7 +11,7 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 | Exercice | Parent | Tickets | Faits |
 |---|---|---|---|
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 2 sur 6 |
-| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 12 sur 14 |
+| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 13 sur 14 |
 | Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
@@ -46,6 +46,7 @@ Les tickets #3 à #12 sont fermés. Ce sont d'anciens gros tickets, remplacés p
 - **#42 (2.10)** : `Entrepot.dimDate` construit la dimension temps.
 - **#43 (2.11)** : `Entrepot.versModele` construit la table de faits.
 - **#44 (2.12)** : `dim_date` écrite par JDBC : 31 dates pour 2024-01.
+- **#45 (2.13)** : `fait_course` chargée : 2 724 055 courses pour 2024-01, autant après un second lancement. Commandes dans « Vérifier l'exo 2 ».
 
 ## Reprendre sur un autre poste
 
@@ -71,11 +72,26 @@ Postgres joue `exo3_sql_olap/creation.sql` puis `insertion.sql` à son premier d
 
 Le modèle (grain, mesures, dimensions, schéma, choix du flocon) est décrit dans `docs/modele.md`.
 
+## Vérifier l'exo 2
+
+Il faut Java 17 ou 21 : Spark ne marche pas avec Java 23 ou plus. Le contrat de données est décrit dans `docs/contrat-donnees.md`.
+
+1. Tests, sans Docker : `cd exo2_data_ingestion` puis `sbt test`. Attendu : `Tests: succeeded 34, failed 0`. Chaque test porte le numéro de son ticket (2.4 à 2.11).
+2. Le job a besoin de RustFS, du parquet brut du mois dans `nyc-raw` (lancer l'exo 1 avant : `cd exo1_data_retrieval` puis `sbt "run 2024-01"`) et des tables de l'exo 3 (voir plus haut). Le bucket `nyc-clean` est créé par le job s'il manque.
+3. `cd exo2_data_ingestion` puis `sbt "run 2024-01"`. Pour 2024-01, le job affiche dans l'ordre :
+   - `Spark 4.2.0`, puis le schéma du fichier brut et ses 5 premières lignes ;
+   - `Lignes lues : 2964624`, `Lignes valides : 2724055`, `Lignes rejetées : 240569 (8,1 %)`, puis les rejets par colonne ;
+   - `Branche 1 OK` : `2724055` courses dans `nyc-clean`, autant que de lignes valides ;
+   - `Dimension temps : 31 dates ajoutées`, puis `Branche 2 OK` : `2724055` courses dans `fait_course`.
+4. Relancer la même commande : `0 dates ajoutées`, et toujours `2724055` courses. Les courses du mois sont remplacées, sans doublons.
+
+Adresses, identifiants et buckets ont pour valeur par défaut celles du docker-compose (`Config.scala`). Une variable d'environnement les remplace, par exemple `JDBC_URL` si Postgres écoute sur un autre port.
+
 ## Prochaine étape
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
 
-Exo 2 : ticket suivant #45 (2.13).
+Exo 2 : ticket suivant #46 (2.14).
 
 ## Règles
 

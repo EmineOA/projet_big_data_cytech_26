@@ -106,10 +106,15 @@ object Main {
     } finally s3.close()
   }
 
-  /** Branche 2 : chargement dans PostgreSQL de la dimension temps (les faits : ticket 2.13). */
+  /** Branche 2 : transformation au format du Data Warehouse et chargement dans PostgreSQL.
+    * La dimension temps d'abord, puis les faits qui y font référence.
+    */
   def brancheDeux(spark: SparkSession, conformes: DataFrame, mois: String): Unit = {
     val ajoutees = Entrepot.chargerDates(spark, Entrepot.dimDate(conformes), mois)
     val dates = Entrepot.compter(Entrepot.TableDates, mois)
     println(s"Dimension temps : $ajoutees dates ajoutées, ${Entrepot.TableDates} contient $dates dates pour $mois")
+
+    Entrepot.charger(Entrepot.versModele(conformes), mois)
+    println(s"Branche 2 OK : ${Entrepot.TableFaits} contient ${Entrepot.compter(Entrepot.TableFaits, mois)} courses pour $mois")
   }
 }

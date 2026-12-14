@@ -7,6 +7,7 @@ import org.apache.spark.sql.functions._
   * les autres dimensions viennent de exo3_sql_olap/insertion.sql.
   */
 object Entrepot {
+  val TableFaits = "fait_course"
   val TableDates = "dim_date"
 
   private def jdbc: Map[String, String] = Map(
@@ -88,6 +89,20 @@ object Entrepot {
       cbd,
       montant("total_amount")
     )
+  }
+
+  /** Charge les courses d'un mois dans fait_course. Les courses de ce mois déjà présentes
+    * sont d'abord supprimées : relancer le job pour un mois ne crée pas de doublons.
+    */
+  def charger(modele: DataFrame, mois: String): Unit = {
+    // Échoue aussi si la table n'existe pas, ce qui évite que Spark la crée sans contraintes
+    val supprimees = requeteSurLeMois(s"DELETE FROM $TableFaits WHERE date_id BETWEEN ? AND ?", mois)(_.executeUpdate())
+    println(s"Courses de $mois déjà présentes et supprimées : $supprimees")
+
+    modele.write.mode("append").format("jdbc").options(jdbc)
+      .option("dbtable", TableFaits)
+      .option("batchsize", "10000")
+      .save()
   }
 
   /** Nombre de lignes d'un mois dans une table qui a une colonne date_id. */
