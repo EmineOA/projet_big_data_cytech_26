@@ -18,11 +18,11 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 | Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 14 sur 14, fermés avec #73 |
 | Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10, fermés avec #73 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 8 sur 8, fermés avec la PR #81 |
-| Exo 5 : machine learning | #18 | #55 à #64 | 10 sur 10 validés sur le poste ; clôture prévue par la PR ML |
-| Option : Airflow ou Argo | | #65 (`needs-triage`) | 0 sur 1 |
+| Exo 5 : machine learning | #18 | #55 à #64 | 10 sur 10, fermés avec la PR #82 |
+| Option : Airflow ou Argo | | #65 (`needs-triage`) | implémenté, recette réelle à confirmer |
 | Rapport dans `docs/` | | #13 | 0 sur 1 |
 
-Bilan : 38 étapes fermées sur 50 avant la PR ML ; 48 sur 50 après fusion et clôture des dix sous-issues ML (hors tickets parents, options et rapport inclus). Le ratio mesure les tickets, pas la charge restante. Vérifier les états dans GitHub Issues.
+Bilan : 48 étapes fermées sur 50 après la PR #82 ; 49 sur 50 après validation et clôture de #65 (hors tickets parents, options et rapport inclus). Le ratio mesure les tickets, pas la charge restante. Vérifier les états dans GitHub Issues.
 
 ## Ce qui est fait
 
@@ -129,11 +129,14 @@ uv run streamlit run app.py --server.port 8502
 
 Résultats transmis : 2 724 055 lignes propres, 36 exclues du périmètre ML, RMSE baseline 20,8190 USD ; Histogram Gradient Boosting retenu sur validation, RMSE test 5,8689 USD et MAE 2,7994 USD ; rechargement vérifié, prédiction 38,77 USD et rejet d'une distance négative. 65 tests réussis avant la démo et Flake8 sans diagnostic ; recette finale Streamlit, tests et Pyment confirmée globalement par le membre, sans nouveau log détaillé. Voir [docs ML](ml/README.md) et [README du module](../exo5_ml_prediction_service/README.md).
 
+## Vérifier l’exo 6 (option)
+
+Le DAG Airflow réutilise les jobs Spark ; 18 tests unitaires réussis hors infrastructure. La recette Docker/Airflow reste à confirmer. Depuis la racine, suivre [le guide Airflow](../exo6_orchestration/README.md) et archiver les preuves dans [docs/orchestration](orchestration/README.md).
+
 ## Prochaine étape
 
-- Fusionner la PR ML et vérifier la fermeture de #55 à #64 et #18.
+- Valider Airflow sur janvier 2024 et clôturer #65 après fusion.
 - Rapport #13 : décrire les cinq exercices, justifier les choix et intégrer les captures et résultats. Finaliser les livrables demandés.
-- Exo 6 (#65) : facultatif, non implémenté à ce stade.
 
 ## Règles
 
