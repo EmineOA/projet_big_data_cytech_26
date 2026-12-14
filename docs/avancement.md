@@ -1,8 +1,8 @@
 # Avancement
 
-Mis à jour le 2026-12-12. Rendu le 2026-12-21 à 6h00.
+Mis à jour le 2026-12-14. Rendu le 2026-12-21 à 6h00.
 
-Où on en est : exo 1. 3 tickets finis sur 49.
+Où on en est : exo 3. 4 tickets finis sur 49.
 
 ## Comment le travail est découpé
 
@@ -12,7 +12,7 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 |---|---|---|---|
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 2 sur 6 |
 | Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 0 sur 14 |
-| Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 1 sur 10 |
+| Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 2 sur 10 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
 | Option : Airflow ou Argo | | #65 (`needs-triage`) | 0 sur 1 |
@@ -25,6 +25,7 @@ Les tickets #3 à #12 sont fermés. Ce sont d'anciens gros tickets, remplacés p
 - **#1 (1.2)** : le bucket est `nyc-raw`. Le sujet dit `nyc_raw`, mais RustFS le refuse (HTTP 400 `InvalidBucketName`). Il est visible dans la console `http://localhost:9001`. `Main.scala` utilise le même nom.
 - **#19 (1.1)** : Docker 29.8.0, sbt et `hello-world` marchent (sbt sous PowerShell, pas Git Bash). Java installé : 23, alors que `AGENTS.md` demande 17 ou 21. À surveiller au `sbt run`.
 - **#2 (3.1)** : Postgres est dans `docker-compose.yml` (base `nyc_dw`). `SELECT 1` répond.
+- **#33 (3.2)** : grain, mesures et clés dans `docs/modele.md`.
 
 ## Reprendre sur un autre poste
 
@@ -42,7 +43,7 @@ Si le port 5432 est déjà pris (Postgres installé en local), voir `AGENTS.md`.
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
 
-L'exo 3 semble indépendant de l'exo 1 : un autre membre peut le prendre en parallèle. À vérifier dans les tickets.
+Exo 3 : ticket suivant #34 (3.3).
 
 ## Règles
 
