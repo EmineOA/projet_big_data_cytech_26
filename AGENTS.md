@@ -48,6 +48,8 @@ Depuis la racine :
 
 Les commandes ci-dessus utilisent les valeurs par défaut de `.env`. Pour changer le port PostgreSQL publié sur le PC, modifier `POSTGRES_HOST_PORT` dans `.env`, pas le code Scala ni le port interne. Après modification, relancer `docker compose up -d`. Les variables `POSTGRES_*` d'initialisation ne changent pas les comptes et la base d'un volume existant. Ne pas lancer `docker compose down -v` : cela efface les volumes RustFS et PostgreSQL.
 
+Pour le dashboard et le ML, suivre les README des modules. Le modèle `models/model.joblib` est généré par `uv run python train.py --month 2024-01 --threads 4` depuis le module ML et n’est pas versionné.
+
 Voir `docs/deploiement-spark.md` pour la recette complète, les surcharges et le mode local ; `docs/validation-tests.md` pour les résultats et leur niveau de preuve.
 
 ### Où est quoi (chemins depuis la racine du repo)
@@ -66,7 +68,7 @@ Voir `docs/deploiement-spark.md` pour la recette complète, les surcharges et le
 | `docs/modele.md` | Exo 3. Grain, mesures, dimensions et niveaux, schéma, choix du flocon | fait |
 | `exo4_dashboard/` | Dashboard Streamlit/Plotly, `queries.sql`, filtres et KPI ; projet `uv`. Lancer `uv run streamlit run app.py` depuis le module. | voir la recette de validation dans son README |
 | `docs/dashboard/` | Captures réelles des quatre graphiques pour le rapport | voir README et #54 |
-| `exo5_ml_prediction_service/` | ML sur les parquets conformes de RustFS ; projet `uv` | à développer |
+| `exo5_ml_prediction_service/` | Lecture RustFS, entraînement scikit-learn, prédiction CLI et Streamlit sur 8502 ; projet `uv` | validé sur le poste du groupe ; voir README ML |
 | `data/raw/` | Parquets téléchargés, ignorés par Git | créé par l'exo 1 classique |
 | `docs/avancement.md` | État des tickets et commandes de reprise | à mettre à jour à chaque ticket |
 | `docs/deploiement-spark.md` | Recette de déploiement | fait |

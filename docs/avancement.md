@@ -17,12 +17,12 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 6 sur 6 ; tickets fermés |
 | Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 14 sur 14, fermés avec #73 |
 | Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10, fermés avec #73 |
-| Exo 4 : visualisation | #17 | #47 à #54 | #47, #49 à #52 fermés ; finalisation #48, #53 et #54 (recette ci-dessous) |
-| Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
+| Exo 4 : visualisation | #17 | #47 à #54 | 8 sur 8, fermés avec la PR #81 |
+| Exo 5 : machine learning | #18 | #55 à #64 | 10 sur 10 validés sur le poste ; clôture prévue par la PR ML |
 | Option : Airflow ou Argo | | #65 (`needs-triage`) | 0 sur 1 |
 | Rapport dans `docs/` | | #13 | 0 sur 1 |
 
-Bilan avant la PR de finalisation du dashboard : 35 étapes fermées sur 50, en incluant les options et le rapport, hors tickets parents. Après validation, ajout des quatre captures et fusion de cette PR : 38 sur 50. Vérifier les états dans GitHub Issues. Ce ratio mesure des tickets, pas la charge restante. Les tickets #3 à #12 sont d'anciens gros tickets fermés, remplacés par les petits.
+Bilan : 38 étapes fermées sur 50 avant la PR ML ; 48 sur 50 après fusion et clôture des dix sous-issues ML (hors tickets parents, options et rapport inclus). Le ratio mesure les tickets, pas la charge restante. Vérifier les états dans GitHub Issues.
 
 ## Ce qui est fait
 
@@ -110,15 +110,30 @@ uv run pytest
 uv run streamlit run app.py
 ```
 
-Voir [exo4_dashboard/README.md](../exo4_dashboard/README.md) pour la recette psql, la vérification des filtres et les résultats de référence. Les quatre captures réelles à joindre au rapport sont dans `docs/dashboard/` après leur ajout conformément au [README](dashboard/README.md). La fermeture de #48, #53, #54 et #17 doit suivre la validation effective de cette recette et l'ajout des captures.
+Voir [exo4_dashboard/README.md](../exo4_dashboard/README.md) pour la recette psql, la vérification des filtres et les résultats de référence. Les quatre captures sont présentes dans `docs/dashboard/` ; la PR #81 est fusionnée et les tickets #48, #53, #54 et #17 sont fermés.
+
+## Vérifier l'exo 5
+
+Depuis le module `exo5_ml_prediction_service`, après ingestion du mois de janvier 2024 :
+
+```sh
+uv sync --locked
+uv run pytest -q
+uv run flake8
+uv run python data_loader.py --month 2024-01 --expect-count 2724055
+uv run python baseline.py --month 2024-01
+uv run python train.py --month 2024-01 --threads 4
+uv run python predict.py --pickup 2024-01-27T18:30:00 --distance 5.2 --passengers 2 --pu 161 --do 236
+uv run streamlit run app.py --server.port 8502
+```
+
+Résultats transmis : 2 724 055 lignes propres, 36 exclues du périmètre ML, RMSE baseline 20,8190 USD ; Histogram Gradient Boosting retenu sur validation, RMSE test 5,8689 USD et MAE 2,7994 USD ; rechargement vérifié, prédiction 38,77 USD et rejet d'une distance négative. 65 tests réussis avant la démo et Flake8 sans diagnostic ; recette finale Streamlit, tests et Pyment confirmée globalement par le membre, sans nouveau log détaillé. Voir [docs ML](ml/README.md) et [README du module](../exo5_ml_prediction_service/README.md).
 
 ## Prochaine étape
 
-- Exo 4 : terminer la recette de finalisation et vérifier la fermeture des tickets #48, #53, #54 et #17.
-- Exo 5 (#55 à #64) : créer le projet `uv`, lire les parquets conformes dans RustFS, justifier les features et la baseline, entraîner et évaluer (RMSE cible inférieure à 10 ou métrique alternative justifiée), sauvegarder le modèle, écrire l'inférence, tester les entrées, documenter NumpyDoc et vérifier flake8. Démo Streamlit facultative.
-- Utiliser le `.env` commun pour les deux exercices. Les notebooks exploratoires, si nécessaires, sont en Marimo ; entraînement et inférence restent des scripts Python.
-- Rapport #13 : décrire les cinq exercices, justifier les choix et intégrer les captures et résultats. Ne pas considérer le rapport comme terminé avant les livrables demandés.
-- Exo 6 (#65) : facultatif, après les exercices obligatoires.
+- Fusionner la PR ML et vérifier la fermeture de #55 à #64 et #18.
+- Rapport #13 : décrire les cinq exercices, justifier les choix et intégrer les captures et résultats. Finaliser les livrables demandés.
+- Exo 6 (#65) : facultatif, non implémenté à ce stade.
 
 ## Règles
 
