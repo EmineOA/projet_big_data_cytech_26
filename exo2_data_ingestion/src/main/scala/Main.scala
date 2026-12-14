@@ -1,12 +1,15 @@
-import org.apache.spark.sql.SparkSession
+import org.apache.spark.sql.{DataFrame, SparkSession}
 
 /** Job Spark de l'exercice 2 (nettoyage et ingestion), écrit ticket par ticket. */
 object Main {
   def main(args: Array[String]): Unit = {
     val mois = if (args.nonEmpty && !args(0).startsWith("--")) args(0) else "2024-01"
+    val fichier = s"yellow_tripdata_$mois.parquet"
 
     val spark = creerSession()
     println(s"Spark ${spark.version}, mois traité : $mois")
+
+    lireBrut(spark, Config.RawBucket + fichier)
 
     spark.stop()
   }
@@ -25,5 +28,14 @@ object Main {
       .getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
     spark
+  }
+
+  /** Lit le parquet brut et affiche son schéma et ses 5 premières lignes. */
+  def lireBrut(spark: SparkSession, chemin: String): DataFrame = {
+    val brut = spark.read.parquet(chemin)
+    println(s"Fichier brut : $chemin")
+    brut.printSchema()
+    brut.show(5)
+    brut
   }
 }

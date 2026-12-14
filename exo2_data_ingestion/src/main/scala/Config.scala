@@ -9,4 +9,5 @@ object Config {
   val S3Endpoint: String = env("S3_ENDPOINT", "http://localhost:9000/")
   val S3AccessKey: String = env("S3_ACCESS_KEY", "rustfsadmin")
   val S3SecretKey: String = env("S3_SECRET_KEY", "rustfsadmin")
+  val RawBucket: String = env("RAW_BUCKET", "s3a://nyc-raw/")
 }
