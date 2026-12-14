@@ -92,15 +92,24 @@ object Contrat {
     "cbd_congestion_fee" -> (col("cbd_congestion_fee") >= 0)
   )
 
+  /** Règle 2.6 : dates cohérentes. Le fichier d'un mois ne doit contenir que les courses
+    * de ce mois, et une course ne finit pas avant d'avoir commencé.
+    */
+  def reglesDates(mois: String): Seq[(String, Column)] = Seq(
+    "tpep_pickup_datetime" -> (date_format(col("tpep_pickup_datetime"), "yyyy-MM") === mois),
+    "tpep_dropoff_datetime" -> (col("tpep_dropoff_datetime") > col("tpep_pickup_datetime"))
+  )
+
   /** Les règles de ligne, dans l'ordre où les motifs de rejet sont listés. */
-  val regles: Seq[(String, Column)] = reglesNullsEtMontants
+  def regles(mois: String): Seq[(String, Column)] =
+    reglesDates(mois) ++ reglesNullsEtMontants
 
   /** Ajoute la colonne motifs_rejet (vide si la ligne respecte tout le contrat).
     * Une valeur nulle est considérée comme non conforme. Une règle dont la colonne
     * est absente (colonne facultative) est ignorée.
     */
-  def controler(df: DataFrame): DataFrame = {
-    val presentes = regles.filter { case (c, _) => df.columns.exists(_.equalsIgnoreCase(c)) }
+  def controler(df: DataFrame, mois: String): DataFrame = {
+    val presentes = regles(mois).filter { case (c, _) => df.columns.exists(_.equalsIgnoreCase(c)) }
     val motifs = presentes.map { case (c, ok) => when(!coalesce(ok, lit(false)), lit(c)) }
     df.withColumn(Motifs, array_compact(array(motifs: _*)))
   }

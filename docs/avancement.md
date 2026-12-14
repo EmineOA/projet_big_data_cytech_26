@@ -2,7 +2,7 @@
 
 Mis à jour le 2026-12-14. Rendu le 2026-12-21 à 6h00.
 
-Où on en est : exo 2. 17 tickets finis sur 49.
+Où on en est : exo 2. 18 tickets finis sur 49.
 
 ## Comment le travail est découpé
 
@@ -11,7 +11,7 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 | Exercice | Parent | Tickets | Faits |
 |---|---|---|---|
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 2 sur 6 |
-| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 5 sur 14 |
+| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 6 sur 14 |
 | Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
@@ -39,6 +39,7 @@ Les tickets #3 à #12 sont fermés. Ce sont d'anciens gros tickets, remplacés p
 - **#26 (2.3)** : contrat de données dans `docs/contrat-donnees.md`.
 - **#27 (2.4)** : `Contrat.verifierColonnes` : une colonne absente ou mal typée arrête le job.
 - **#28 (2.5)** : règles nulls et montants, `Contrat.reglesNullsEtMontants`.
+- **#29 (2.6)** : règles de dates, `Contrat.reglesDates`.
 
 ## Reprendre sur un autre poste
 
@@ -68,7 +69,7 @@ Le modèle (grain, mesures, dimensions, schéma, choix du flocon) est décrit da
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
 
-Exo 2 : ticket suivant #29 (2.6).
+Exo 2 : ticket suivant #30 (2.7).
 
 ## Règles
 

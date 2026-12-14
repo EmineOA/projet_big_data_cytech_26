@@ -63,7 +63,7 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
   def df(courses: Course*): DataFrame = courses.toDF()
 
   def motifs(data: DataFrame): Seq[String] =
-    Contrat.controler(data).select(Contrat.Motifs).as[Seq[String]].head()
+    Contrat.controler(data, "2024-01").select(Contrat.Motifs).as[Seq[String]].head()
 
   test("une course conforme au contrat n'a aucun motif de rejet") {
     assert(motifs(df(conforme)).isEmpty)
@@ -111,6 +111,9 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     ("2.5 nulls et montants", "total_amount", "-27.4", conforme.copy(total_amount = Some(-27.4))),
     ("2.5 nulls et montants", "congestion_surcharge", "-2.5", conforme.copy(congestion_surcharge = Some(-2.5))),
     ("2.5 nulls et montants", "airport_fee", "nul", conforme.copy(Airport_fee = None)),
+    ("2.6 dates", "tpep_pickup_datetime", "décembre 2023 (hors du mois)", conforme.copy(tpep_pickup_datetime = Some(LocalDateTime.of(2023, 12, 31, 23, 50)))),
+    ("2.6 dates", "tpep_dropoff_datetime", "avant la prise en charge", conforme.copy(tpep_dropoff_datetime = Some(LocalDateTime.of(2024, 1, 15, 7, 59)))),
+    ("2.6 dates", "tpep_dropoff_datetime", "nulle", conforme.copy(tpep_dropoff_datetime = None)),
   ).foreach { case (ticket, colonne, valeur, course) =>
     test(s"$ticket : $colonne = $valeur est rejetée") {
       assert(motifs(df(course)) == Seq(colonne))
