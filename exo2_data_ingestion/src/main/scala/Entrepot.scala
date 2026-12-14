@@ -1,4 +1,5 @@
-import org.apache.spark.sql.{Column, DataFrame}
+import java.sql.{DriverManager, PreparedStatement}
+import org.apache.spark.sql.{Column, DataFrame, SparkSession}
 import org.apache.spark.sql.functions._
 
 /** Branche 2 : chargement des courses conformes dans le Data Warehouse
@@ -6,6 +7,15 @@ import org.apache.spark.sql.functions._
   * les autres dimensions viennent de exo3_sql_olap/insertion.sql.
   */
 object Entrepot {
+  val TableDates = "dim_date"
+
+  private def jdbc: Map[String, String] = Map(
+    "url" -> Config.JdbcUrl,
+    "user" -> Config.JdbcUser,
+    "password" -> Config.JdbcPassword,
+    "driver" -> "org.postgresql.Driver"
+  )
+
   /** Dimension temps : une ligne par jour où commence au moins une course,
     * avec les colonnes de dim_date. jour_semaine vaut 1 le lundi et 7 le dimanche.
     */
@@ -25,6 +35,24 @@ object Entrepot {
         jourSemaine.cast("smallint").as("jour_semaine"),
         (jourSemaine >= 6).as("est_weekend")
       )
+  }
+
+  /** Ajoute à dim_date les dates du mois qui n'y sont pas encore et rend leur nombre.
+    * Les dates déjà présentes sont gardées : relancer le job ne crée pas de doublons, et
+    * les courses déjà chargées gardent leur date.
+    */
+  def chargerDates(spark: SparkSession, dates: DataFrame, mois: String): Long = {
+    val (debut, fin) = bornesDuMois(mois)
+    val presentes = spark.read.format("jdbc").options(jdbc)
+      .option("query", s"SELECT date_id FROM $TableDates WHERE date_id BETWEEN $debut AND $fin")
+      .load()
+    val nouvelles = dates.join(presentes, Seq("date_id"), "left_anti").cache()
+    val n = nouvelles.count()
+    nouvelles.write.mode("append").format("jdbc").options(jdbc)
+      .option("dbtable", TableDates)
+      .save()
+    nouvelles.unpersist()
+    n
   }
 
   private def montant(c: String): Column = col(c).cast("decimal(10,2)").as(c)
@@ -60,5 +88,31 @@ object Entrepot {
       cbd,
       montant("total_amount")
     )
+  }
+
+  /** Nombre de lignes d'un mois dans une table qui a une colonne date_id. */
+  def compter(table: String, mois: String): Long =
+    requeteSurLeMois(s"SELECT count(*) FROM $table WHERE date_id BETWEEN ? AND ?", mois) { st =>
+      val rs = st.executeQuery()
+      rs.next()
+      rs.getLong(1)
+    }
+
+  /** "2024-01" donne (20240101, 20240131) au format de dim_date.date_id. */
+  def bornesDuMois(mois: String): (Int, Int) = {
+    val base = mois.replace("-", "").toInt * 100
+    (base + 1, base + 31)
+  }
+
+  /** Exécute une requête dont les deux paramètres sont les bornes du mois. */
+  private def requeteSurLeMois[T](sql: String, mois: String)(f: PreparedStatement => T): T = {
+    val (debut, fin) = bornesDuMois(mois)
+    val conn = DriverManager.getConnection(Config.JdbcUrl, Config.JdbcUser, Config.JdbcPassword)
+    try {
+      val st = conn.prepareStatement(sql)
+      st.setInt(1, debut)
+      st.setInt(2, fin)
+      f(st)
+    } finally conn.close()
   }
 }

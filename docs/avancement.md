@@ -2,7 +2,7 @@
 
 Mis à jour le 2026-12-14. Rendu le 2026-12-21 à 6h00.
 
-Où on en est : exo 2. 23 tickets finis sur 49.
+Où on en est : exo 2. 24 tickets finis sur 49.
 
 ## Comment le travail est découpé
 
@@ -11,7 +11,7 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 | Exercice | Parent | Tickets | Faits |
 |---|---|---|---|
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 2 sur 6 |
-| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 11 sur 14 |
+| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 12 sur 14 |
 | Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
@@ -45,6 +45,7 @@ Les tickets #3 à #12 sont fermés. Ce sont d'anciens gros tickets, remplacés p
 - **#32 (2.9)** : branche 1 : parquet conforme dans `nyc-clean`, relu et compté (2 724 055 lignes). Le job crée le bucket s'il manque.
 - **#42 (2.10)** : `Entrepot.dimDate` construit la dimension temps.
 - **#43 (2.11)** : `Entrepot.versModele` construit la table de faits.
+- **#44 (2.12)** : `dim_date` écrite par JDBC : 31 dates pour 2024-01.
 
 ## Reprendre sur un autre poste
 
@@ -74,7 +75,7 @@ Le modèle (grain, mesures, dimensions, schéma, choix du flocon) est décrit da
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
 
-Exo 2 : ticket suivant #44 (2.12).
+Exo 2 : ticket suivant #45 (2.13).
 
 ## Règles
 

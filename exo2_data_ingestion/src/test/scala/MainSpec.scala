@@ -212,4 +212,9 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     assert(b.getAs[java.math.BigDecimal]("duree_minutes") == new java.math.BigDecimal("20.00"))
     assert(b.getAs[Boolean]("store_and_fwd"))
   }
+
+  test("bornesDuMois donne le premier et le dernier date_id possibles du mois") {
+    assert(Entrepot.bornesDuMois("2024-01") == (20240101, 20240131))
+    assert(Entrepot.bornesDuMois("2024-12") == (20241201, 20241231))
+  }
 }

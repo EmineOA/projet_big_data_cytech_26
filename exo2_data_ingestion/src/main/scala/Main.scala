@@ -7,7 +7,10 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.{CreateBucketRequest, HeadBucketRequest, NoSuchBucketException}
 
-/** Job Spark de l'exercice 2 (nettoyage et ingestion), écrit ticket par ticket. */
+/** Job Spark unique à deux branches :
+  *  - branche 1 : courses conformes au contrat, en parquet dans RustFS (pour le ML) ;
+  *  - branche 2 : mêmes courses transformées en mémoire puis chargées dans PostgreSQL.
+  */
 object Main {
   def main(args: Array[String]): Unit = {
     val mois = if (args.nonEmpty && !args(0).startsWith("--")) args(0) else "2024-01"
@@ -22,9 +25,12 @@ object Main {
     val bilan = Contrat.bilan(controle)
     afficherBilan(bilan, controle)
 
-    val conformes = controle.filter(size(col(Contrat.Motifs)) === 0).drop(Contrat.Motifs)
+    // Gardées en mémoire : les deux branches partent des mêmes données sans relire RustFS
+    val conformes = controle.filter(size(col(Contrat.Motifs)) === 0).drop(Contrat.Motifs).cache()
     brancheUn(spark, conformes, Config.CleanBucket + fichier, bilan.valides)
+    brancheDeux(spark, conformes, mois)
 
+    conformes.unpersist()
     spark.stop()
   }
 
@@ -98,5 +104,12 @@ object Main {
           println(s"Bucket $nom absent : créé")
       }
     } finally s3.close()
+  }
+
+  /** Branche 2 : chargement dans PostgreSQL de la dimension temps (les faits : ticket 2.13). */
+  def brancheDeux(spark: SparkSession, conformes: DataFrame, mois: String): Unit = {
+    val ajoutees = Entrepot.chargerDates(spark, Entrepot.dimDate(conformes), mois)
+    val dates = Entrepot.compter(Entrepot.TableDates, mois)
+    println(s"Dimension temps : $ajoutees dates ajoutées, ${Entrepot.TableDates} contient $dates dates pour $mois")
   }
 }

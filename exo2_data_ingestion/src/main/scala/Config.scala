@@ -11,4 +11,8 @@ object Config {
   val S3SecretKey: String = env("S3_SECRET_KEY", "rustfsadmin")
   val RawBucket: String = env("RAW_BUCKET", "s3a://nyc-raw/")
   val CleanBucket: String = env("CLEAN_BUCKET", "s3a://nyc-clean/")
+
+  val JdbcUrl: String = env("JDBC_URL", "jdbc:postgresql://localhost:5432/nyc_dw?reWriteBatchedInserts=true")
+  val JdbcUser: String = env("JDBC_USER", "postgres")
+  val JdbcPassword: String = env("JDBC_PASSWORD", "postgres")
 }
