@@ -1,4 +1,5 @@
-import org.apache.spark.sql.DataFrame
+import org.apache.spark.sql.{Column, DataFrame}
+import org.apache.spark.sql.functions._
 import org.apache.spark.sql.types._
 
 /** Contrat de données des courses Yellow Taxi, d'après le
@@ -6,6 +7,9 @@ import org.apache.spark.sql.types._
   * Le détail colonne par colonne est dans docs/contrat-donnees.md.
   */
 object Contrat {
+  /** Colonne ajoutée par le contrôle : noms des colonnes qui ne respectent pas le contrat. */
+  val Motifs = "motifs_rejet"
+
   // Familles de types : le type exact d'une colonne change selon les années
   // (passenger_count est un entier en 2024, un décimal en 2023), on vérifie donc la famille.
   val Nombre = "nombre"
@@ -65,5 +69,39 @@ object Contrat {
     case _: TimestampType | _: TimestampNTZType => Horodatage
     case _: StringType => Texte
     case autre => autre.simpleString
+  }
+
+  // Les règles suivantes donnent, pour une colonne, la condition qu'une ligne valide respecte.
+  // Une valeur nulle est non conforme pour toutes les colonnes (voir controler).
+
+  /** Règle 2.5 : nulls et montants. */
+  val reglesNullsEtMontants: Seq[(String, Column)] = Seq(
+    "passenger_count" -> (col("passenger_count") >= 1),
+    "trip_distance" -> (col("trip_distance") > 0),
+    "fare_amount" -> (col("fare_amount") >= 0),
+    "extra" -> (col("extra") >= 0),
+    "mta_tax" -> col("mta_tax").isin(0.0, 0.5),
+    "tip_amount" -> (col("tip_amount") >= 0),
+    "tolls_amount" -> (col("tolls_amount") >= 0),
+    // 0,30 $ jusqu'à fin 2022, 1,00 $ depuis
+    "improvement_surcharge" -> col("improvement_surcharge").isin(0.0, 0.3, 1.0),
+    "total_amount" -> (col("total_amount") >= 0),
+    "congestion_surcharge" -> (col("congestion_surcharge") >= 0),
+    // 1,25 $ jusqu'à 2022, 1,75 $ depuis (prises en charge à JFK et LaGuardia)
+    "airport_fee" -> col("airport_fee").isin(0.0, 1.25, 1.75),
+    "cbd_congestion_fee" -> (col("cbd_congestion_fee") >= 0)
+  )
+
+  /** Les règles de ligne, dans l'ordre où les motifs de rejet sont listés. */
+  val regles: Seq[(String, Column)] = reglesNullsEtMontants
+
+  /** Ajoute la colonne motifs_rejet (vide si la ligne respecte tout le contrat).
+    * Une valeur nulle est considérée comme non conforme. Une règle dont la colonne
+    * est absente (colonne facultative) est ignorée.
+    */
+  def controler(df: DataFrame): DataFrame = {
+    val presentes = regles.filter { case (c, _) => df.columns.exists(_.equalsIgnoreCase(c)) }
+    val motifs = presentes.map { case (c, ok) => when(!coalesce(ok, lit(false)), lit(c)) }
+    df.withColumn(Motifs, array_compact(array(motifs: _*)))
   }
 }

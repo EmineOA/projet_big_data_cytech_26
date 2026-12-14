@@ -62,6 +62,13 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
 
   def df(courses: Course*): DataFrame = courses.toDF()
 
+  def motifs(data: DataFrame): Seq[String] =
+    Contrat.controler(data).select(Contrat.Motifs).as[Seq[String]].head()
+
+  test("une course conforme au contrat n'a aucun motif de rejet") {
+    assert(motifs(df(conforme)).isEmpty)
+  }
+
   // 2.4 · colonnes et types
 
   test("2.4 colonnes : un fichier conforme passe la vérification tel quel") {
@@ -87,5 +94,31 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
   test("2.4 colonnes : cbd_congestion_fee est facultative (absente avant 2025)") {
     assert(!df(conforme).columns.contains("cbd_congestion_fee"))
     Contrat.verifierColonnes(df(conforme))
+  }
+
+  // Règles de ligne : (ticket, colonne attendue dans les motifs, valeur testée, course modifiée)
+  Seq(
+    ("2.5 nulls et montants", "passenger_count", "0", conforme.copy(passenger_count = Some(0L))),
+    ("2.5 nulls et montants", "passenger_count", "nul", conforme.copy(passenger_count = None)),
+    ("2.5 nulls et montants", "trip_distance", "0", conforme.copy(trip_distance = Some(0.0))),
+    ("2.5 nulls et montants", "fare_amount", "-18.4", conforme.copy(fare_amount = Some(-18.4))),
+    ("2.5 nulls et montants", "fare_amount", "nul", conforme.copy(fare_amount = None)),
+    ("2.5 nulls et montants", "extra", "-1", conforme.copy(extra = Some(-1.0))),
+    ("2.5 nulls et montants", "mta_tax", "-0.5", conforme.copy(mta_tax = Some(-0.5))),
+    ("2.5 nulls et montants", "tip_amount", "-4", conforme.copy(tip_amount = Some(-4.0))),
+    ("2.5 nulls et montants", "tolls_amount", "-6.94", conforme.copy(tolls_amount = Some(-6.94))),
+    ("2.5 nulls et montants", "improvement_surcharge", "0.5", conforme.copy(improvement_surcharge = Some(0.5))),
+    ("2.5 nulls et montants", "total_amount", "-27.4", conforme.copy(total_amount = Some(-27.4))),
+    ("2.5 nulls et montants", "congestion_surcharge", "-2.5", conforme.copy(congestion_surcharge = Some(-2.5))),
+    ("2.5 nulls et montants", "airport_fee", "nul", conforme.copy(Airport_fee = None)),
+  ).foreach { case (ticket, colonne, valeur, course) =>
+    test(s"$ticket : $colonne = $valeur est rejetée") {
+      assert(motifs(df(course)) == Seq(colonne))
+    }
+  }
+
+  test("la règle cbd_congestion_fee ne s'applique qu'aux fichiers qui ont la colonne") {
+    assert(motifs(df(conforme).withColumn("cbd_congestion_fee", lit(-0.75))) == Seq("cbd_congestion_fee"))
+    assert(motifs(df(conforme).withColumn("cbd_congestion_fee", lit(0.75))).isEmpty)
   }
 }
