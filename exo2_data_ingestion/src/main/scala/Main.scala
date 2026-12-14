@@ -1,5 +1,11 @@
+import java.net.URI
 import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.apache.spark.sql.functions._
+import software.amazon.awssdk.auth.credentials.{AwsBasicCredentials, StaticCredentialsProvider}
+import software.amazon.awssdk.http.apache.ApacheHttpClient
+import software.amazon.awssdk.regions.Region
+import software.amazon.awssdk.services.s3.S3Client
+import software.amazon.awssdk.services.s3.model.{CreateBucketRequest, HeadBucketRequest, NoSuchBucketException}
 
 /** Job Spark de l'exercice 2 (nettoyage et ingestion), écrit ticket par ticket. */
 object Main {
@@ -15,6 +21,9 @@ object Main {
     val controle = Contrat.controler(brut, mois)
     val bilan = Contrat.bilan(controle)
     afficherBilan(bilan, controle)
+
+    val conformes = controle.filter(size(col(Contrat.Motifs)) === 0).drop(Contrat.Motifs)
+    brancheUn(spark, conformes, Config.CleanBucket + fichier, bilan.valides)
 
     spark.stop()
   }
@@ -54,5 +63,40 @@ object Main {
       .groupBy("colonne").count()
       .orderBy(desc("count"))
       .show(30, truncate = false)
+  }
+
+  /** Branche 1 : courses valides en parquet dans RustFS. Le fichier est relu et doit
+    * contenir autant de lignes que de courses valides.
+    */
+  def brancheUn(spark: SparkSession, conformes: DataFrame, destination: String, valides: Long): Unit = {
+    creerBucketSiAbsent(Config.CleanBucket)
+    conformes.write.mode("overwrite").parquet(destination)
+
+    val n = spark.read.parquet(destination).count()
+    require(n == valides, s"Branche 1 : $n lignes relues dans $destination, $valides attendues")
+    println(s"Branche 1 OK : $destination contient $n courses conformes, autant que de lignes valides")
+  }
+
+  /** Crée le bucket de destination s'il n'existe pas (Spark ne crée pas les buckets),
+    * pour que le job puisse être lancé sans demo.sh.
+    */
+  private def creerBucketSiAbsent(bucket: String): Unit = {
+    val nom = new URI(bucket).getHost
+    val s3 = S3Client.builder()
+      .endpointOverride(new URI(Config.S3Endpoint.stripSuffix("/")))
+      .region(Region.US_EAST_1)
+      .forcePathStyle(true)
+      .credentialsProvider(StaticCredentialsProvider.create(
+        AwsBasicCredentials.create(Config.S3AccessKey, Config.S3SecretKey)))
+      .httpClientBuilder(ApacheHttpClient.builder())
+      .build()
+    try {
+      try s3.headBucket(HeadBucketRequest.builder().bucket(nom).build())
+      catch {
+        case _: NoSuchBucketException =>
+          s3.createBucket(CreateBucketRequest.builder().bucket(nom).build())
+          println(s"Bucket $nom absent : créé")
+      }
+    } finally s3.close()
   }
 }

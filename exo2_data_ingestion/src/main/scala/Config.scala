@@ -10,4 +10,5 @@ object Config {
   val S3AccessKey: String = env("S3_ACCESS_KEY", "rustfsadmin")
   val S3SecretKey: String = env("S3_SECRET_KEY", "rustfsadmin")
   val RawBucket: String = env("RAW_BUCKET", "s3a://nyc-raw/")
+  val CleanBucket: String = env("CLEAN_BUCKET", "s3a://nyc-clean/")
 }
