@@ -64,7 +64,8 @@ Voir `docs/deploiement-spark.md` pour la recette complète, les surcharges et le
 | `docs/contrat-donnees.md` | Exo 2. Contrat de données : type, null, valeurs autorisées et règle de chaque colonne | fait |
 | `exo3_sql_olap/` | `creation.sql` et `insertion.sql` : flocon, référentiels, dimensions et faits | intégré par #73 ; vérifications SQL confirmées le 14/12 |
 | `docs/modele.md` | Exo 3. Grain, mesures, dimensions et niveaux, schéma, choix du flocon | fait |
-| `exo4_dashboard/` | Dashboard connecté à PostgreSQL ; projet `uv` si Python | à développer |
+| `exo4_dashboard/` | Dashboard Streamlit/Plotly, `queries.sql`, filtres et KPI ; projet `uv`. Lancer `uv run streamlit run app.py` depuis le module. | voir la recette de validation dans son README |
+| `docs/dashboard/` | Captures réelles des quatre graphiques pour le rapport | voir README et #54 |
 | `exo5_ml_prediction_service/` | ML sur les parquets conformes de RustFS ; projet `uv` | à développer |
 | `data/raw/` | Parquets téléchargés, ignorés par Git | créé par l'exo 1 classique |
 | `docs/avancement.md` | État des tickets et commandes de reprise | à mettre à jour à chaque ticket |

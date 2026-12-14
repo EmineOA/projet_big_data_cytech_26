@@ -14,15 +14,15 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 
 | Exercice | Parent | Tickets | État fonctionnel |
 |---|---|---|---|
-| Exo 1 : collecte | #14 | #1, #19 à #23 | 6 sur 6 ; clôture de #20 à #23 et #14 via la PR de documentation |
+| Exo 1 : collecte | #14 | #1, #19 à #23 | 6 sur 6 ; tickets fermés |
 | Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 14 sur 14, fermés avec #73 |
 | Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10, fermés avec #73 |
-| Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
+| Exo 4 : visualisation | #17 | #47 à #54 | #47, #49 à #52 fermés ; finalisation #48, #53 et #54 (recette ci-dessous) |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
 | Option : Airflow ou Argo | | #65 (`needs-triage`) | 0 sur 1 |
 | Rapport dans `docs/` | | #13 | 0 sur 1 |
 
-Bilan : 30 étapes fonctionnellement validées sur 50 listées, en incluant les options et le rapport, hors tickets parents. Avant clôture des quatre sous-issues de l'exo 1, le compteur GitHub est de 26 sur 50 pour ces étapes ; après fusion de la PR de documentation, il doit être de 30 sur 50. Ce ratio mesure des tickets, pas la charge restante. Les tickets #3 à #12 sont d'anciens gros tickets fermés, remplacés par les petits.
+Bilan avant la PR de finalisation du dashboard : 35 étapes fermées sur 50, en incluant les options et le rapport, hors tickets parents. Après validation, ajout des quatre captures et fusion de cette PR : 38 sur 50. Vérifier les états dans GitHub Issues. Ce ratio mesure des tickets, pas la charge restante. Les tickets #3 à #12 sont d'anciens gros tickets fermés, remplacés par les petits.
 
 ## Ce qui est fait
 
@@ -99,9 +99,22 @@ Relancer l'exo 2 pour le même mois et vérifier que les nombres restent identiq
 
 Le mode `sbt "run 2024-01"` reste disponible en local, depuis chaque module. Les paramètres sont dans `.env`, partagés via `config/Config.scala`. L'ancien `application.properties` a été supprimé.
 
+## Vérifier l'exo 4
+
+Le dashboard Streamlit est connecté à PostgreSQL via le `.env` racine. Les tickets #47, #49, #50, #51 et #52 étaient déjà fermés avant la finalisation. Les quatre requêtes métier sont désormais dans `exo4_dashboard/queries.sql`, partagées avec le dashboard par `queries.py`. Les quatre KPI et graphiques utilisent les mêmes filtres de dates et d'arrondissement de départ. Le quatrième graphique représente les moyens de paiement.
+
+```sh
+cd exo4_dashboard
+uv sync
+uv run pytest
+uv run streamlit run app.py
+```
+
+Voir [exo4_dashboard/README.md](../exo4_dashboard/README.md) pour la recette psql, la vérification des filtres et les résultats de référence. Les quatre captures réelles à joindre au rapport sont dans `docs/dashboard/` après leur ajout conformément au [README](dashboard/README.md). La fermeture de #48, #53, #54 et #17 doit suivre la validation effective de cette recette et l'ajout des captures.
+
 ## Prochaine étape
 
-- Exo 4 (#47 à #54) : choisir quatre questions métier et l'outil, écrire les requêtes SQL, créer le projet `uv` si Python, connecter le dashboard à PostgreSQL, produire quatre graphiques et des captures pour le rapport.
+- Exo 4 : terminer la recette de finalisation et vérifier la fermeture des tickets #48, #53, #54 et #17.
 - Exo 5 (#55 à #64) : créer le projet `uv`, lire les parquets conformes dans RustFS, justifier les features et la baseline, entraîner et évaluer (RMSE cible inférieure à 10 ou métrique alternative justifiée), sauvegarder le modèle, écrire l'inférence, tester les entrées, documenter NumpyDoc et vérifier flake8. Démo Streamlit facultative.
 - Utiliser le `.env` commun pour les deux exercices. Les notebooks exploratoires, si nécessaires, sont en Marimo ; entraînement et inférence restent des scripts Python.
 - Rapport #13 : décrire les cinq exercices, justifier les choix et intégrer les captures et résultats. Ne pas considérer le rapport comme terminé avant les livrables demandés.
