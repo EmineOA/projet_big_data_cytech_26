@@ -142,4 +142,33 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     val data = df(conforme, conforme.copy(VendorID = Some(3)), conforme.copy(trip_distance = None, extra = Some(-1.0)))
     assert(Contrat.bilan(Contrat.controler(data, "2024-01")) == Contrat.Bilan(total = 3, valides = 1, rejetees = 2))
   }
+
+  // 2.10 · dimension temps
+
+  test("2.10 dimDate : une ligne par jour, avec les colonnes de dim_date") {
+    val lundi = conforme
+    val lundiSoir = conforme.copy(
+      tpep_pickup_datetime = Some(LocalDateTime.of(2024, 1, 15, 22, 0)),
+      tpep_dropoff_datetime = Some(LocalDateTime.of(2024, 1, 15, 22, 30)))
+    val samedi = conforme.copy(
+      tpep_pickup_datetime = Some(LocalDateTime.of(2024, 1, 20, 23, 50)),
+      tpep_dropoff_datetime = Some(LocalDateTime.of(2024, 1, 21, 0, 10)))
+    val dates = Entrepot.dimDate(df(lundi, lundiSoir, samedi))
+
+    assert(dates.columns.toSeq ==
+      Seq("date_id", "date_complete", "annee", "trimestre", "mois", "jour", "jour_semaine", "est_weekend"))
+    val lignes = dates.orderBy("date_id").collect()
+    assert(lignes.map(_.getAs[Int]("date_id")).toSeq == Seq(20240115, 20240120))
+
+    val l = lignes(0)
+    assert(l.getAs[java.sql.Date]("date_complete") == java.sql.Date.valueOf("2024-01-15"))
+    assert((l.getAs[Short]("annee"), l.getAs[Short]("trimestre"), l.getAs[Short]("mois"), l.getAs[Short]("jour")) ==
+      (2024, 1, 1, 15))
+    assert(l.getAs[Short]("jour_semaine") == 1)
+    assert(!l.getAs[Boolean]("est_weekend"))
+
+    val s = lignes(1)
+    assert(s.getAs[Short]("jour_semaine") == 6)
+    assert(s.getAs[Boolean]("est_weekend"))
+  }
 }

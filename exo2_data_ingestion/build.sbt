@@ -21,7 +21,9 @@ val ouverturesJava = Seq(
   "--add-opens=java.base/java.nio=ALL-UNNAMED",
   "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
   "--add-opens=java.base/java.util=ALL-UNNAMED",
-  "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED"
+  "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+  // Conversion des dates Spark en java.sql.Date (écriture de dim_date par JDBC)
+  "--add-opens=java.base/sun.util.calendar=ALL-UNNAMED"
 )
 run / fork := true
 run / javaOptions ++= ouverturesJava
