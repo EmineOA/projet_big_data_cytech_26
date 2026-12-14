@@ -1,10 +1,10 @@
 # NYC Yellow Taxi Analytics — Projet Big Data
 
-Pipeline Big Data de bout en bout sur les courses de taxis jaunes de New York : collecte de données publiques, stockage objet, traitement distribué, alimentation d'un entrepôt analytique et visualisation décisionnelle. Un modèle de prédiction du prix des courses viendra compléter cette architecture.
+Pipeline Big Data de bout en bout sur les courses de taxis jaunes de New York : collecte de données publiques, stockage objet, traitement distribué, alimentation d'un entrepôt analytique et visualisation décisionnelle. Un modèle de régression prédit également le montant total des courses à partir des données nettoyées.
 
 Projet pédagogique Cy Tech · Données [NYC Taxi & Limousine Commission (TLC)](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
 
-> **État au 14 décembre 2026 :** les exercices 1 à 4 sont intégrés dans `main` et leurs tickets sont clôturés. L'exercice 5 (Machine Learning) reste à réaliser ; l'exercice 6 (orchestration) est facultatif. La procédure ci-dessous permet de reproduire le pipeline actuel sur un nouveau poste.
+> **État au 14 décembre 2026 :** les exercices 1 à 4 sont intégrés dans `main` et leurs tickets sont clôturés. L'exercice 5 est validé sur le poste du groupe et fait l'objet de la PR de finalisation. L'exercice 6 (orchestration) est facultatif et non implémenté. La procédure ci-dessous permet de reproduire le pipeline actuel sur un nouveau poste.
 
 ## Sommaire
 
@@ -38,8 +38,8 @@ flowchart TD
     VALID -->|Branche 2 : transformations et JDBC| DW[("PostgreSQL<br/>nyc_dw")]
     E3["Exo 3 — SQL OLAP<br/>Schéma en flocon et référentiels"] -->|Initialisation| DW
     DW -->|Agrégations SQL| E4["Exo 4 — Dashboard<br/>Streamlit / Plotly"]
-    CLEAN -.-> E5["Exo 5 — Machine Learning<br/>À développer"]
-    E5 -.-> PRED["Prédiction du prix<br/>À développer"]
+    CLEAN --> E5["Exo 5 — Machine Learning<br/>PyArrow / scikit-learn"]
+    E5 --> PRED["Prédiction du prix<br/>CLI / Streamlit :8502"]
     CFG["Configuration racine .env"] -.-> E1
     CFG -.-> E2
     CFG -.-> DW
@@ -57,7 +57,9 @@ La compilation Scala est réalisée sur le poste hôte avec sbt. Le JAR est acce
 flowchart LR
     subgraph HOST["Poste hôte"]
         SRC["Code Scala"] --> SBT["sbt package"] --> JAR["JAR dans target/"]
-        BROWSER["Navigateur"] --> DASH["Streamlit<br/>localhost:8501"]
+        BROWSER["Navigateur"] --> DASH["Streamlit Analytics<br/>localhost:8501"]
+        BROWSER --> PRED["Streamlit ML<br/>localhost:8502"]
+        ML["Python : entraînement"] --> MODEL["Joblib local"] --> PRED
         ENV[".env"]
     end
     subgraph NET["Docker Compose — spark-net"]
@@ -89,6 +91,8 @@ flowchart LR
     ENV -.->|Compose et configuration Scala| SUB
     ENV -.->|Paramètres de connexion| DASH
     DASH -->|Port publié 5432 / SQL| P
+    R -->|Port publié 9000 / S3| ML
+    ENV -.-> ML
 ```
 
 Les deux workers déclarent au total **4 cœurs et 4 GiB**. Le script demande des executors de 2 cœurs et 1 GiB chacun, avec un maximum de 4 cœurs pour l'application. L'allocation effective se vérifie dans l'interface Spark.
@@ -103,7 +107,7 @@ Dans l'exercice 1, le transfert HTTP et la copie vers RustFS sont effectués par
 | 2 — Data Ingestion | Contrat de données, validation, transformation et chargement | `nyc-raw` | `nyc-clean` et `nyc_dw` | Terminé |
 | 3 — SQL OLAP | Modélisation multidimensionnelle et référentiels | Dictionnaire TLC et zones | Schéma en flocon PostgreSQL | Terminé |
 | 4 — Data Visualisation | Analyse décisionnelle | `nyc_dw` | Dashboard Streamlit | Terminé |
-| 5 — Machine Learning | Entraînement et inférence du prix | `nyc-clean` | Modèle et prédiction | À développer |
+| 5 — Machine Learning | Entraînement et inférence du prix | `nyc-clean` | Modèle Joblib, CLI et Streamlit | Validé sur le poste du groupe |
 | 6 — Orchestration | Planification et supervision des jobs | Jobs du pipeline | Workflows automatisés | Facultatif, non implémenté |
 
 ### 1 — Collecter les données
@@ -120,9 +124,9 @@ Le module [`exo2_data_ingestion/`](exo2_data_ingestion/) lit les données brutes
 
 `Main.scala` écrit ensuite les courses conformes dans `nyc-clean`, relit le résultat et vérifie le comptage. `Entrepot.scala` transforme les mêmes courses pour PostgreSQL, calcule notamment la durée en minutes, complète `dim_date` puis charge `fait_course` par JDBC. Les faits du mois sont remplacés lors d'une réexécution réussie.
 
-Le Parquet propre produit par Spark est un **préfixe/dossier contenant des fichiers `part-*.parquet`**, et non nécessairement un seul objet, même si son nom se termine par `.parquet`. Les consommateurs Python devront lire le dataset complet.
+Le Parquet propre produit par Spark est un **préfixe/dossier contenant des fichiers `part-*.parquet`**, et non nécessairement un seul objet, même si son nom se termine par `.parquet`. Le lecteur Python du ML lit le dataset complet.
 
-Voir le [contrat de données](docs/contrat-donnees.md) pour les règles et leurs justifications. Des valeurs extrêmes peuvent rester conformes au contrat : le futur exercice ML devra définir ses propres contrôles adaptés au modèle.
+Voir le [contrat de données](docs/contrat-donnees.md) pour les règles et leurs justifications. Des valeurs extrêmes peuvent rester conformes au contrat : le module ML applique son propre périmètre, sans modifier le Data Lake ni le Data Warehouse.
 
 ### 3 — Modéliser l'entrepôt analytique
 
@@ -221,27 +225,50 @@ Quatre KPI : nombre de courses, montant total facturé, prix moyen et distance m
 
 Le montant total facturé est la somme de `total_amount` des courses conformes. Il ne correspond pas au revenu net des chauffeurs ni à l'ensemble des courses NYC TLC. La [conception du dashboard](docs/conception-dashboard.md) décrit les choix métier et techniques.
 
-### 5 — Prédire le prix (prochaine étape)
+### 5 — Prédire le prix
 
-Le module [`exo5_ml_prediction_service/`](exo5_ml_prediction_service/) est réservé au Machine Learning. Il ne contient pas encore d'implémentation d'entraînement ou d'inférence dans la version documentée.
-
-Architecture cible, **non implémentée à ce stade** :
+Le module [`exo5_ml_prediction_service/`](exo5_ml_prediction_service/) lit les Parquets conformes de RustFS avec PyArrow et prédit `total_amount` (USD). Les entrées sont la distance estimée (distance historique utilisée comme proxy à l'entraînement), le nombre de passagers, les zones TLC de départ et d'arrivée, et la date/heure locale de prise en charge. Les composantes du prix et l'heure réelle d'arrivée sont exclues pour éviter les fuites de cible. Les zones sont catégorielles ; l'heure est représentée de façon cyclique.
 
 ```mermaid
-flowchart LR
-    S3[("nyc-clean<br/>Dataset Parquet")] --> L["Lecture et contrôle<br/>des entrées"]
-    L --> F["Sélection des variables<br/>et prétraitement"]
-    F --> SPLIT["Séparation train / test"]
-    SPLIT --> TRAIN["Entraînement"]
-    SPLIT --> EVAL["Évaluation sur test"]
-    TRAIN --> EVAL
-    EVAL --> SAVE["Modèle sauvegardé"]
-    SAVE --> INF["Script d'inférence"]
-    X["Caractéristiques<br/>d'une course"] --> INF
-    INF --> PRICE["Prix prédit en dollars"]
+flowchart TD
+    S3[("nyc-clean / Parquet")] --> L["PyArrow : data_loader.py"] --> F["Contrôles ML : preprocessing.py"]
+    F --> SPLIT["Split chronologique"]
+    SPLIT --> TR["Train : 1–24 janvier"]
+    SPLIT --> TE["Test final : 25–31 janvier"]
+    TR --> INNER["Train interne : 1–19 janvier"]
+    TR --> VAL["Validation : 20–24 janvier"]
+    INNER --> FIT["Ridge et HistGradientBoosting"]
+    FIT --> SEL["Choix par RMSE de validation"]
+    VAL --> SEL
+    SEL --> REFIT["Réentraînement sur tout le train"]
+    TR --> REFIT
+    TR --> BASE["Baseline : moyenne du train"]
+    BASE --> EVAL["RMSE et MAE sur test final"]
+    REFIT --> EVAL
+    TE --> EVAL
+    REFIT --> SAVE["model.joblib"]
+    EVAL --> MET["metrics.json"]
+    SAVE --> INF["predict.py"]
+    X["Nouvelle course"] --> INF
+    INF --> UI["CLI / Streamlit :8502"]
 ```
 
-Le futur modèle sera comparé à une baseline. L'objectif est une RMSE inférieure à 10 dollars, ou une métrique alternative justifiée. Les scripts Python, les contrôles d'entrées, les tests, les docstrings NumpyDoc et flake8 seront traités dans les issues [#55 à #64](https://github.com/EmineOA/projet_big_data_cytech_26/issues?q=is%3Aissue+is%3Aopen+%225.%22). La démonstration Streamlit du modèle est facultative. Aucune performance ML n'est annoncée avant entraînement et évaluation.
+Le périmètre ML impose une distance strictement positive, au plus 100 miles et de 1 à 8 passagers. Ces bornes sont des hypothèses métier, non des limites officielles TLC. Les 36 exclusions sur 2 724 055 courses propres sont comptabilisées ; aucune exclusion fondée sur le prix ou l'erreur de prédiction. La sélection du modèle est faite sur validation chronologique, sans utiliser le test final.
+
+| Mesure (janvier 2024) | Résultat observé |
+|---|---:|
+| Courses retenues | 2 724 019 |
+| Train final / test | 2 071 082 / 652 937 |
+| RMSE baseline (test) | 20,8190 USD |
+| RMSE Ridge (validation) | 6,3781 USD |
+| RMSE Histogram Gradient Boosting (validation) | 5,8150 USD |
+| RMSE du modèle retenu (test) | **5,8689 USD** |
+| MAE (test) | 2,7994 USD |
+| Réduction relative de RMSE | 71,81 % |
+
+Le seuil de 10 USD est atteint sur ce jeu de test. L'artefact Joblib a été rechargé avec succès. Une course de référence (27 janvier 2024 à 18 h 30, 5,2 miles, deux passagers, zones 161 et 236) donne **38,77 USD**. Ces mesures reposent sur la distance réelle historique ; elles ne prouvent ni la précision avec une distance estimée imparfaite, ni la généralisation à d'autres mois. L'inférence ne nécessite aucune connexion active aux services Docker. L'interface utilise le référentiel des 265 zones issu du SQL versionné.
+
+Voir le [README ML](exo5_ml_prediction_service/README.md) et les [résultats détaillés](docs/ml/README.md).
 
 ## Stack technique
 
@@ -255,10 +282,12 @@ Le futur modèle sera comparé à une baseline. L'objectif est une RMSE inférie
 | Entrepôt | PostgreSQL 16, JDBC | Tables de faits et dimensions |
 | Dashboard | Python ≥ 3.12, uv, Streamlit, Plotly | Interface et visualisations |
 | Accès SQL | Psycopg, pandas | Exécution SQL et agrégats |
+| Machine Learning | PyArrow, NumPy, pandas, scikit-learn, Joblib | Lecture Parquet, entraînement, sauvegarde et inférence |
+| Qualité Python ML | pytest, Flake8, Pyment | Tests et documentation NumpyDoc |
 | Configuration | `.env`, `Config.scala`, python-dotenv | Paramètres partagés |
 | Tests | ScalaTest, pytest, psql | Tests unitaires et intégration |
 
-Les versions Scala/Spark et les images Docker sont définies dans [`.env`](.env). Les versions Python du dashboard sont verrouillées dans [`uv.lock`](exo4_dashboard/uv.lock). Le tag `latest` de RustFS est flottant : ce composant n'est pas figé à un digest dans la configuration actuelle.
+Les versions Scala/Spark et les images Docker sont définies dans [`.env`](.env). Les dépendances Python sont verrouillées séparément dans les fichiers `uv.lock` des modules [dashboard](exo4_dashboard/uv.lock) et [ML](exo5_ml_prediction_service/uv.lock). Le tag `latest` de RustFS est flottant : ce composant n'est pas figé à un digest dans la configuration actuelle.
 
 ## Organisation du dépôt
 
@@ -291,7 +320,14 @@ Les versions Scala/Spark et les images Docker sont définies dans [`.env`](.env)
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   └── tests/test_queries.py
-├── exo5_ml_prediction_service/        # À développer
+├── exo5_ml_prediction_service/        # Prédiction du prix
+│   ├── config.py / data_loader.py
+│   ├── preprocessing.py / baseline.py
+│   ├── model.py / train.py / predict.py
+│   ├── app.py / zones.py
+│   ├── pyproject.toml / uv.lock
+│   ├── tests/
+│   └── models/                       # Artefacts locaux générés, ignorés par Git
 ├── docs/                             # Contrat, modèle, validations et captures
 ├── data/raw/                         # Données locales, générées et ignorées par Git
 ├── AGENTS.md                         # Conventions de développement
@@ -345,7 +381,7 @@ Toutes les commandes Docker suivantes se lancent depuis la racine du dépôt. Le
 
 ### 3. Configuration centralisée
 
-Le fichier [`.env`](.env) est déjà fourni avec des valeurs de développement local. Il est lu par Docker Compose, les modules Scala et le dashboard Python. Il ne faut pas recopier les identifiants dans le code ou ajouter de vrais secrets dans Git.
+Le fichier [`.env`](.env) est déjà fourni avec des valeurs de développement local. Il est lu par Docker Compose, les modules Scala et les modules Python (dashboard et entraînement ML). Il ne faut pas recopier les identifiants dans le code ou ajouter de vrais secrets dans Git.
 
 | Paramètre | Valeur par défaut / rôle |
 |---|---|
@@ -373,7 +409,8 @@ Les identifiants de développement sont dans les clés `S3_ACCESS_KEY`, `S3_SECR
 | Spark Master UI | [localhost:8080](http://localhost:8080) | `http://spark-master:8080` |
 | Spark Worker 1 UI | [localhost:8081](http://localhost:8081) | `http://spark-worker-1:8081` |
 | Spark Worker 2 UI | [localhost:8082](http://localhost:8082) | `http://spark-worker-2:8081` |
-| Streamlit (sur l'hôte) | [localhost:8501](http://localhost:8501) | Non déployé dans Compose |
+| Streamlit Analytics (sur l'hôte) | [localhost:8501](http://localhost:8501) | Non déployé dans Compose |
+| Streamlit ML (sur l'hôte) | [localhost:8502](http://localhost:8502) | Non déployé dans Compose |
 
 Les adresses sont celles des valeurs par défaut. En cas de conflit, modifier le port **publié** correspondant dans `.env` (par exemple `POSTGRES_HOST_PORT=5433`) puis relancer Compose. Les ports internes et publiés n'ont pas besoin d'être identiques. Dans un conteneur, `localhost` désigne ce conteneur et non le PC.
 
@@ -522,6 +559,24 @@ Ouvrir [http://localhost:8501](http://localhost:8501). Le navigateur doit affich
 
 Arrêter Streamlit avec `Ctrl+C` dans le terminal, puis `cd ..` pour revenir à la racine.
 
+### Étape 7 — Entraîner et utiliser le modèle (exo 5)
+
+Après l'étape 5, le dataset `nyc-clean` doit être disponible. Depuis la racine :
+
+```console
+cd exo5_ml_prediction_service
+uv sync --locked
+uv run pytest -q
+uv run flake8
+uv run python data_loader.py --month 2024-01 --expect-count 2724055
+uv run python baseline.py --month 2024-01
+uv run python train.py --month 2024-01 --threads 4
+uv run python predict.py --pickup 2024-01-27T18:30:00 --distance 5.2 --passengers 2 --pu 161 --do 236
+uv run streamlit run app.py --server.port 8502
+```
+
+Ouvrir [http://localhost:8502](http://localhost:8502) et soumettre le formulaire. Le modèle et les métriques sont générés dans `models/` (ignoré par Git). Un nouveau poste doit entraîner le modèle une fois ; ensuite le CLI et Streamlit le rechargent sans réentraînement. Utiliser uniquement des artefacts Joblib de confiance. Pour les vérifications Pyment et les cas invalides, suivre le [README ML](exo5_ml_prediction_service/README.md). Arrêter Streamlit avec `Ctrl+C`, puis `cd ..`.
+
 ### Ordre d'exécution récapitulatif
 
 ```mermaid
@@ -535,7 +590,10 @@ flowchart TD
     G --> H["Tester, compiler et soumettre exo 2"]
     H --> I["Vérifier nyc-clean et fait_course"]
     I --> J["uv sync + pytest"]
-    J --> K["Lancer Streamlit et tester les filtres"]
+    J --> K["Lancer Streamlit Analytics et tester les filtres"]
+    I --> L["ML : uv sync + tests + lecture RustFS"]
+    L --> M["Baseline puis entraînement et sauvegarde"]
+    M --> N["Inférence CLI et Streamlit ML"]
 ```
 
 ### Alternative — exécuter Scala en mode local
@@ -564,6 +622,7 @@ Les deux modes utilisent `.env`. Le mode local se connecte aux ports de l'hôte 
 | Exo 1 | `sbt clean package` | Compilation réussie | Pas de suite de tests dédiée actuellement ; test d'intégration par collecte et relecture |
 | Exo 2 | `sbt clean test package` | 34 tests réussis | Contrat, contrôles et transformations du pipeline |
 | Exo 4 | `uv sync --locked` puis `uv run pytest` | 12 tests réussis | Chargement des requêtes, paramètres, dates et filtres |
+| Exo 5 | `uv sync --locked`, `uv run pytest -q`, `uv run flake8` | 65 tests observés avant la démo ; recette finale (68 attendus) confirmée par le membre | Lecture, validation, split, modèles, inférence et référentiel TLC |
 
 Les tests Python du dashboard sont des tests unitaires des requêtes et paramètres ; ils ne prouvent pas à eux seuls la connexion PostgreSQL ou le rendu du navigateur. Les étapes suivantes complètent cette validation.
 
@@ -639,6 +698,10 @@ Ces chiffres sont les références documentées pour ce mois et cette version du
 - [ ] Les filtres de dates et d'arrondissement modifient de façon cohérente tous les résultats ; un périmètre vide est géré sans erreur.
 - [ ] Les nombres de courses agrégés par heure, arrondissement, jour et paiement totalisent chacun le nombre de courses sélectionné. Les pourcentages de paiement peuvent présenter un écart minime à 100 % dû aux arrondis.
 - [ ] Le bouton d'actualisation recharge les données sans erreur de widgets ni de cache.
+- [ ] Le lecteur ML compte 2 724 055 lignes ; la baseline et l’entraînement produisent leurs métriques.
+- [ ] La RMSE test est inférieure à 10 USD et le rechargement est vérifié.
+- [ ] Le CLI rejette une distance négative ; la démo Streamlit reproduit le résultat CLI sur le même artefact.
+- [ ] Les tests ML, Flake8 et la recette Pyment passent.
 
 ### 5. Vérifier la réexécution sans doublons
 
@@ -659,7 +722,7 @@ Attendu après un rerun réussi : toujours 2 724 055 faits, 31 dates, et le mêm
 | Symptôme | Vérification / solution |
 |---|---|
 | Docker inaccessible | Ouvrir Docker Desktop, vérifier `docker info` et WSL 2 sous Windows. |
-| Port déjà occupé | Modifier le port hôte correspondant dans `.env`, puis `docker compose up -d`. Pour Streamlit, choisir par exemple `uv run streamlit run app.py --server.port 8502`. |
+| Port déjà occupé | Modifier le port hôte correspondant dans `.env`, puis `docker compose up -d`. Pour Streamlit, choisir un port libre (8501 pour Analytics et 8502 pour ML par convention). |
 | `NoSuchBucketException` (exo 1) | Créer `nyc-raw` dans RustFS, vérifier le nom et les identifiants. |
 | `InvalidBucketName` | Employer `nyc-raw`, pas `nyc_raw`. |
 | `JAR absent` | Exécuter `sbt clean package` dans le bon module ; vérifier le montage `/workspace`. |
@@ -670,7 +733,9 @@ Attendu après un rerun réussi : toujours 2 724 055 faits, 31 dates, et le mêm
 | Écriture impossible dans `/data/raw` | Vérifier l'existence et les droits du dossier hôte `data/raw` monté en écriture. |
 | `relation ... does not exist` | Vérifier `\dt` et rejouer les scripts SQL d'initialisation si les tables manquent. |
 | Tableau de bord vide | Vérifier le mois dans `fait_course`, les filtres, puis exécuter l'exo 2 si nécessaire. |
-| uv / import Python introuvable | Se placer dans `exo4_dashboard`, exécuter `uv sync --locked`, lancer via `uv run`. |
+| `Paramètre manquant : HOST_ADDRESS` | Le module ML doit se trouver à la racine, à côté de `exo4_dashboard/`, et non dedans ; vérifier `.env`. |
+| Modèle Joblib absent / incompatible | Générer le modèle avec `train.py` dans l’environnement UV verrouillé ; ne charger aucun fichier Joblib externe. |
+| uv / import Python introuvable | Se placer dans le module Python concerné, exécuter `uv sync --locked`, lancer via `uv run`. |
 
 Commandes de diagnostic depuis la racine :
 
@@ -712,10 +777,12 @@ Pour reprendre : `docker compose up -d`, vérifier les services et relancer Stre
 | [docs/conception-dashboard.md](docs/conception-dashboard.md) | Questions métier et choix de visualisation |
 | [exo4_dashboard/README.md](exo4_dashboard/README.md) | Recette du dashboard et tests SQL |
 | [docs/dashboard/](docs/dashboard/) | Captures du dashboard pour le rapport |
+| [exo5_ml_prediction_service/README.md](exo5_ml_prediction_service/README.md) | Recette ML complète |
+| [docs/ml/](docs/ml/) | Résultats et preuves ML |
 
-Suivi : [GitHub Issues](https://github.com/EmineOA/projet_big_data_cytech_26/issues) et [Pull Requests](https://github.com/EmineOA/projet_big_data_cytech_26/pulls). Les exercices 1 à 4 sont clôturés après les PR #73, #74, #75 et les PR du dashboard jusqu'à #81. Prochaine priorité : [exercice 5 (#18)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/18), puis [rapport final (#13)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/13). L'orchestration [#65](https://github.com/EmineOA/projet_big_data_cytech_26/issues/65) reste facultative.
+Suivi : [GitHub Issues](https://github.com/EmineOA/projet_big_data_cytech_26/issues) et [Pull Requests](https://github.com/EmineOA/projet_big_data_cytech_26/pulls). Les exercices 1 à 4 sont clôturés après les PR #73, #74, #75 et les PR du dashboard jusqu'à #81. La PR de finalisation ML vise les tickets #55 à #64 et #18. Prochaine priorité : [rapport final (#13)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/13). L'orchestration [#65](https://github.com/EmineOA/projet_big_data_cytech_26/issues/65) reste facultative.
 
-Conventions : travailler sur une branche dédiée, tester avant fusion et documenter les résultats réellement observés. Conserver les fichiers de verrouillage uv ; ne pas committer les datasets, environnements virtuels, caches Python, classes compilées ou véritables secrets. Si une exploration en notebook est nécessaire, utiliser Marimo, pas Jupyter. Les scripts d'entraînement et d'inférence seront des scripts Python.
+Conventions : travailler sur une branche dédiée, tester avant fusion et documenter les résultats réellement observés. Conserver les fichiers de verrouillage uv ; ne pas committer les datasets, environnements virtuels, caches Python, classes compilées ou véritables secrets. Si une exploration en notebook est nécessaire, utiliser Marimo, pas Jupyter. Les scripts d'entraînement et d'inférence sont des scripts Python.
 
 ### Rendu
 
