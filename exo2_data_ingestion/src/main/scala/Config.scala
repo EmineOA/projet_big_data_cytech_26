@@ -1,18 +1,41 @@
-/** Paramètres du job, surchargeables par variables d'environnement lors du déploiement.
-  * Les valeurs par défaut correspondent au docker-compose lancé en local.
+import java.io.InputStreamReader
+import java.nio.charset.StandardCharsets
+import java.util.Properties
+
+/** Paramètres du job : adresses, identifiants et noms de bucket.
+  * Chacun est lu dans la variable d'environnement de même nom, sinon dans
+  * src/main/resources/application.properties (valeurs du docker-compose local).
+  * Le code Scala ne contient ni adresse ni mot de passe.
   */
 object Config {
-  private def env(nom: String, defaut: String): String = sys.env.getOrElse(nom, defaut)
+  private val Fichier = "/application.properties"
 
-  val SparkMaster: String = env("SPARK_MASTER", "local[*]")
+  private val proprietes: Properties = {
+    val p = new Properties()
+    val in = getClass.getResourceAsStream(Fichier)
+    if (in != null) {
+      try p.load(new InputStreamReader(in, StandardCharsets.UTF_8))
+      finally in.close()
+    }
+    p
+  }
 
-  val S3Endpoint: String = env("S3_ENDPOINT", "http://localhost:9000/")
-  val S3AccessKey: String = env("S3_ACCESS_KEY", "rustfsadmin")
-  val S3SecretKey: String = env("S3_SECRET_KEY", "rustfsadmin")
-  val RawBucket: String = env("RAW_BUCKET", "s3a://nyc-raw/")
-  val CleanBucket: String = env("CLEAN_BUCKET", "s3a://nyc-clean/")
+  /** Valeur du paramètre : variable d'environnement d'abord, puis application.properties. */
+  private def param(nom: String): String =
+    sys.env.get(nom)
+      .orElse(Option(proprietes.getProperty(nom)))
+      .getOrElse(throw new IllegalStateException(
+        s"Paramètre $nom introuvable : définir la variable d'environnement $nom ou l'ajouter à $Fichier"))
 
-  val JdbcUrl: String = env("JDBC_URL", "jdbc:postgresql://localhost:5432/nyc_dw?reWriteBatchedInserts=true")
-  val JdbcUser: String = env("JDBC_USER", "postgres")
-  val JdbcPassword: String = env("JDBC_PASSWORD", "postgres")
+  val SparkMaster: String = param("SPARK_MASTER")
+
+  val S3Endpoint: String = param("S3_ENDPOINT")
+  val S3AccessKey: String = param("S3_ACCESS_KEY")
+  val S3SecretKey: String = param("S3_SECRET_KEY")
+  val RawBucket: String = param("RAW_BUCKET")
+  val CleanBucket: String = param("CLEAN_BUCKET")
+
+  val JdbcUrl: String = param("JDBC_URL")
+  val JdbcUser: String = param("JDBC_USER")
+  val JdbcPassword: String = param("JDBC_PASSWORD")
 }

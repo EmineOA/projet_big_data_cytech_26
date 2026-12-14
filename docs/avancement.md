@@ -2,7 +2,7 @@
 
 Mis à jour le 2026-12-14. Rendu le 2026-12-21 à 6h00.
 
-Où on en est : exo 2. 25 tickets finis sur 49.
+Où on en est : exos 2 et 3 faits. 26 tickets finis sur 49.
 
 ## Comment le travail est découpé
 
@@ -11,7 +11,7 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 | Exercice | Parent | Tickets | Faits |
 |---|---|---|---|
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 2 sur 6 |
-| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 13 sur 14 |
+| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 14 sur 14 |
 | Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
@@ -47,6 +47,7 @@ Les tickets #3 à #12 sont fermés. Ce sont d'anciens gros tickets, remplacés p
 - **#43 (2.11)** : `Entrepot.versModele` construit la table de faits.
 - **#44 (2.12)** : `dim_date` écrite par JDBC : 31 dates pour 2024-01.
 - **#45 (2.13)** : `fait_course` chargée : 2 724 055 courses pour 2024-01, autant après un second lancement. Commandes dans « Vérifier l'exo 2 ».
+- **#46 (2.14)** : adresses et identifiants dans `application.properties`, remplaçables par variables d'environnement.
 
 ## Reprendre sur un autre poste
 
@@ -85,13 +86,13 @@ Il faut Java 17 ou 21 : Spark ne marche pas avec Java 23 ou plus. Le contrat de 
    - `Dimension temps : 31 dates ajoutées`, puis `Branche 2 OK` : `2724055` courses dans `fait_course`.
 4. Relancer la même commande : `0 dates ajoutées`, et toujours `2724055` courses. Les courses du mois sont remplacées, sans doublons.
 
-Adresses, identifiants et buckets ont pour valeur par défaut celles du docker-compose (`Config.scala`). Une variable d'environnement les remplace, par exemple `JDBC_URL` si Postgres écoute sur un autre port.
+Adresses, identifiants et buckets sont dans `exo2_data_ingestion/src/main/resources/application.properties` (valeurs du docker-compose). Une variable d'environnement de même nom les remplace, par exemple `JDBC_URL` si Postgres écoute sur un autre port.
 
 ## Prochaine étape
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
 
-Exo 2 : ticket suivant #46 (2.14).
+Ensuite : exo 4 (#47 à #54), exo 5 (#55 à #64) et le rapport (#13).
 
 ## Règles
 
