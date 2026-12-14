@@ -90,7 +90,7 @@ Adresses, identifiants et buckets sont dans `exo2_data_ingestion/src/main/resour
 
 ## Prochaine étape
 
-Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
+Exo 1 : le code a tourné le 2026-12-13 avec Java 21 (Q1, Q2, `--direct` et relecture marchent). Reste à fermer #20 à #23. Le bucket `nyc-raw` doit exister avant le premier envoi.
 
 Ensuite : exo 4 (#47 à #54), exo 5 (#55 à #64) et le rapport (#13).
 
