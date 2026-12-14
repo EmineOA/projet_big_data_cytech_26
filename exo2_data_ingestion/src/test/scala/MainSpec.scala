@@ -171,4 +171,45 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     assert(s.getAs[Short]("jour_semaine") == 6)
     assert(s.getAs[Boolean]("est_weekend"))
   }
+
+  // 2.11 · table de faits
+
+  test("2.11 versModele produit exactement les colonnes de fait_course") {
+    val colonnes = Seq(
+      "vendor_id", "date_id", "pu_location_id", "do_location_id", "rate_code_id", "payment_type_id",
+      "pickup_datetime", "dropoff_datetime", "store_and_fwd", "passenger_count", "trip_distance",
+      "duree_minutes", "fare_amount", "extra", "mta_tax", "tip_amount", "tolls_amount",
+      "improvement_surcharge", "congestion_surcharge", "airport_fee", "cbd_congestion_fee", "total_amount"
+    )
+    assert(Entrepot.versModele(df(conforme)).columns.toSeq == colonnes)
+  }
+
+  test("2.11 versModele sur 2 courses : clés des dimensions, durée et flag store_and_fwd") {
+    val autre = conforme.copy(
+      VendorID = Some(1),
+      tpep_pickup_datetime = Some(LocalDateTime.of(2024, 1, 20, 23, 50)),
+      tpep_dropoff_datetime = Some(LocalDateTime.of(2024, 1, 21, 0, 10)),
+      PULocationID = Some(132),
+      payment_type = Some(2L),
+      store_and_fwd_flag = Some("Y"))
+    val lignes = Entrepot.versModele(df(conforme, autre)).orderBy("date_id").collect()
+    assert(lignes.length == 2)
+
+    val a = lignes(0)
+    assert(a.getAs[Int]("date_id") == 20240115)
+    assert(a.getAs[Short]("vendor_id") == 2)
+    assert(a.getAs[Short]("pu_location_id") == 161)
+    assert(a.getAs[java.math.BigDecimal]("duree_minutes") == new java.math.BigDecimal("20.50"))
+    assert(!a.getAs[Boolean]("store_and_fwd"))
+    assert(a.getAs[java.math.BigDecimal]("cbd_congestion_fee") == new java.math.BigDecimal("0.00"))
+    assert(a.getAs[java.math.BigDecimal]("total_amount") == new java.math.BigDecimal("27.40"))
+
+    val b = lignes(1)
+    assert(b.getAs[Int]("date_id") == 20240120)
+    assert(b.getAs[Short]("vendor_id") == 1)
+    assert(b.getAs[Short]("pu_location_id") == 132)
+    assert(b.getAs[Short]("payment_type_id") == 2)
+    assert(b.getAs[java.math.BigDecimal]("duree_minutes") == new java.math.BigDecimal("20.00"))
+    assert(b.getAs[Boolean]("store_and_fwd"))
+  }
 }
