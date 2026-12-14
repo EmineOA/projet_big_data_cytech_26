@@ -47,6 +47,25 @@ def load_hourly_trips():
     return pd.DataFrame(rows)
 
 
+@st.cache_data(ttl=300)
+def load_borough_trips():
+    """Charge le nombre de courses par arrondissement."""
+    rows = execute_query("""
+        SELECT
+            a.nom AS arrondissement,
+            COUNT(*) AS nombre_courses
+        FROM fait_course f
+        JOIN dim_zone z
+            ON f.pu_location_id = z.location_id
+        JOIN dim_arrondissement a
+            ON z.arrondissement_id = a.arrondissement_id
+        GROUP BY a.nom
+        ORDER BY nombre_courses DESC;
+    """)
+
+    return pd.DataFrame(rows, columns=["arrondissement", "nombre_courses"])
+
+
 try:
     kpis = load_kpis()
 
@@ -101,10 +120,34 @@ try:
 
     st.plotly_chart(fig_hourly, use_container_width=True)
 
+    borough_trips = load_borough_trips()
+
+    fig_borough = px.bar(
+        borough_trips,
+        x="nombre_courses",
+        y="arrondissement",
+        orientation="h",
+        title="Nombre de courses par arrondissement",
+        labels={
+            "arrondissement": "Arrondissement de départ",
+            "nombre_courses": "Nombre de courses",
+        },
+        color_discrete_sequence=["#F5C518"],
+        template="plotly_dark",
+    )
+
+    fig_borough.update_layout(
+        height=400,
+        showlegend=False,
+        yaxis=dict(categoryorder="total ascending"),
+    )
+
+    st.plotly_chart(fig_borough, use_container_width=True)
 
     if st.button("Actualiser les données"):
         load_kpis.clear()
         load_hourly_trips.clear()
+        load_borough_trips.clear()
         st.rerun()
 
 except Exception as error:
