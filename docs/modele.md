@@ -132,3 +132,7 @@ erDiagram
 - **Une vraie hiérarchie** : les 265 zones se rangent dans 8 arrondissements et 5 zones de service. Les normaliser évite de répéter un nom d'arrondissement sur 265 lignes et impose une seule orthographe.
 - **Étoile écartée** : elle économise une jointure, mais duplique l'arrondissement et la zone de service dans `dim_zone`.
 - **Constellation écartée** : le projet n'a qu'un seul fait, la course.
+
+## Contraintes
+
+Elles reprennent le contrat : clés primaires et étrangères, `NOT NULL`, et des `CHECK` (montants positifs ou nuls, au moins un passager, arrivée après départ, taxes à valeurs fixes). Des index couvrent la date et les zones de départ et d'arrivée.
