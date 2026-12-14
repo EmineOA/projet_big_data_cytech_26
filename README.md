@@ -1,10 +1,18 @@
 # NYC Yellow Taxi Analytics — Projet Big Data
 
-Pipeline Big Data de bout en bout sur les courses de taxis jaunes de New York : collecte de données publiques, stockage objet, traitement distribué, alimentation d'un entrepôt analytique et visualisation décisionnelle. Un modèle de régression prédit également le montant total des courses à partir des données nettoyées.
+Pipeline Big Data de bout en bout sur les courses de taxis jaunes de New York : collecte de données publiques, stockage objet, traitement distribué, alimentation d'un entrepôt analytique et visualisation décisionnelle. Un modèle de régression estime également le montant total des courses à partir des données nettoyées. Apache Airflow automatise la collecte et l'intégration mensuelles, avec contrôle des résultats.
 
 Projet pédagogique Cy Tech · Données [NYC Taxi & Limousine Commission (TLC)](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
 
-> **État au 14 décembre 2026 :** les exercices 1 à 5 sont intégrés dans `main` et leurs tickets sont clôturés (PR #82 pour le ML). L'extension facultative Airflow de l'exercice 6 est implémentée ; sa recette réelle sur Docker reste à confirmer. La procédure ci-dessous permet de reproduire le pipeline actuel sur un nouveau poste.
+> **État au 14 décembre 2026 :** les six exercices sont intégrés dans `main` (dashboard : PR #81, ML : PR #82, Airflow : PR #83). Les 49 tickets d'étapes techniques sur 50 sont clôturés ; seul le [rapport final (#13)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/13) reste ouvert. Le DAG Airflow a réussi un lancement manuel complet sur janvier 2024 ; sa planification mensuelle est active, mais un lancement automatique n'a pas encore été observé.
+
+| Interface | Adresse locale | Fonction |
+|---|---|---|
+| Analytics | http://localhost:8501 | KPI, quatre graphiques et filtres |
+| Prédiction ML | http://localhost:8502 | Estimation du prix d'une course |
+| Airflow | http://localhost:8083 | Planification et supervision |
+| Spark Master | http://localhost:8080 | Calcul distribué |
+| RustFS | http://localhost:9001 | Console du Data Lake |
 
 ## Sommaire
 
@@ -37,11 +45,12 @@ flowchart TD
     VALID -->|Branche 1 : Parquet| CLEAN[("RustFS<br/>nyc-clean")]
     VALID -->|Branche 2 : transformations et JDBC| DW[("PostgreSQL<br/>nyc_dw")]
     E3["Exo 3 — SQL OLAP<br/>Schéma en flocon et référentiels"] -->|Initialisation| DW
-    DW -->|Agrégations SQL| E4["Exo 4 — Dashboard<br/>Streamlit / Plotly"]
+    DW -->|Agrégations SQL paramétrées| E4["Exo 4 — Dashboard<br/>Streamlit / Plotly :8501"]
     CLEAN --> E5["Exo 5 — Machine Learning<br/>PyArrow / scikit-learn"]
     E5 --> PRED["Prédiction du prix<br/>CLI / Streamlit :8502"]
     AF["Exo 6 — Airflow<br/>Orchestration facultative"] -.->|Planification| E1
     AF -.->|Ordonnancement| E2
+    DW -.->|Contrôle des comptages| AF
     CFG["Configuration racine .env"] -.-> E1
     CFG -.-> E2
     CFG -.-> DW
@@ -72,15 +81,19 @@ flowchart LR
         end
         W1["spark-worker-1<br/>2 cœurs / 2 GiB<br/>Executor"]
         W2["spark-worker-2<br/>2 cœurs / 2 GiB<br/>Executor"]
-        AF["Airflow optionnel<br/>standalone"]
+        AF["Airflow optionnel<br/>standalone :8083"]
+        AV["Volume airflow-home"]
+        SOCK["Socket Docker"]
         R[("RustFS<br/>9000")]
         P[("PostgreSQL<br/>5432")]
         RV["Volume rustfs-data"]
         PV["Volume postgres-data"]
         SM -->|Allocation| W1
         SM -->|Allocation| W2
-        AF -.->|docker exec| SUB
-        AF -.->|Contrôle psql| P
+        AF --- AV
+        AF -.-> SOCK
+        SOCK -.->|docker exec| SUB
+        SOCK -.->|docker exec / psql| P
         SUB -->|Soumission| SM
         SUB <-->|Pilotage des tâches| W1
         SUB <-->|Pilotage des tâches| W2
@@ -115,7 +128,7 @@ Dans l'exercice 1, le transfert HTTP et la copie vers RustFS sont effectués par
 | 3 — SQL OLAP | Modélisation multidimensionnelle et référentiels | Dictionnaire TLC et zones | Schéma en flocon PostgreSQL | Terminé |
 | 4 — Data Visualisation | Analyse décisionnelle | `nyc_dw` | Dashboard Streamlit | Terminé |
 | 5 — Machine Learning | Entraînement et inférence du prix | `nyc-clean` | Modèle Joblib, CLI et Streamlit | Terminé |
-| 6 — Orchestration | Planification et supervision des jobs | Jobs du pipeline | DAG Airflow, logs et métriques | Facultatif, recette réelle à confirmer |
+| 6 — Orchestration | Planification et supervision des jobs | Jobs du pipeline | DAG Airflow, logs et métriques | Terminé — run manuel validé |
 
 ### 1 — Collecter les données
 
@@ -210,6 +223,21 @@ Le dashboard [`exo4_dashboard/`](exo4_dashboard/) est une application Streamlit 
 
 Quatre KPI : nombre de courses, montant total facturé, prix moyen et distance moyenne. Deux filtres communs : dates de prise en charge (bornes inclusives) et arrondissement de départ. Le cache expire après cinq minutes et peut être vidé manuellement.
 
+La finalisation (PR #81) centralise les sept requêtes SQL, dont quatre agrégats métier, et les paramètres communs. Les résultats sont présentés en grille 2 × 2 ; le détail des moyens de paiement est disponible sous le diagramme en anneau. Les sélections sans données sont signalées sans produire de graphique trompeur.
+
+```mermaid
+flowchart LR
+    UI["Streamlit : filtres de dates et arrondissement"] --> PARAM["queries.py : paramètres Psycopg"]
+    SQL["queries.sql : source commune"] --> PARAM
+    PARAM --> DB["PostgreSQL : jointures et agrégations"]
+    DB --> CACHE["Agrégats mis en cache 300 s"]
+    CACHE --> KPI["4 KPI"]
+    CACHE --> PLOT["4 graphiques Plotly"]
+    CACHE --> DETAIL["Détail des paiements"]
+```
+
+**KPI observés pour janvier 2024 :** 2 724 055 courses, 74 662 123,40 USD facturés, prix moyen de 27,41 USD et distance moyenne de 3,30 miles. Le graphique horaire montre un pic vers 18 h et un creux vers 4 h.
+
 | Question métier | Visualisation |
 |---|---|
 | À quelles heures la demande est-elle la plus forte ? | [Courses par heure](docs/dashboard/01-frequentation-horaire.png) |
@@ -264,7 +292,12 @@ Le périmètre ML impose une distance strictement positive, au plus 100 miles et
 
 | Mesure (janvier 2024) | Résultat observé |
 |---|---:|
+| Fichiers Parquet lus | 3 |
+| Courses propres lues | 2 724 055 |
+| Courses exclues du périmètre ML | 36 |
 | Courses retenues | 2 724 019 |
+| Train interne (1–19 janvier) | 1 628 011 |
+| Validation (20–24 janvier) | 443 071 |
 | Train final / test | 2 071 082 / 652 937 |
 | RMSE baseline (test) | 20,8190 USD |
 | RMSE Ridge (validation) | 6,3781 USD |
@@ -275,7 +308,11 @@ Le périmètre ML impose une distance strictement positive, au plus 100 miles et
 
 Le seuil de 10 USD est atteint sur ce jeu de test. L'artefact Joblib a été rechargé avec succès. Une course de référence (27 janvier 2024 à 18 h 30, 5,2 miles, deux passagers, zones 161 et 236) donne **38,77 USD**. Ces mesures reposent sur la distance réelle historique ; elles ne prouvent ni la précision avec une distance estimée imparfaite, ni la généralisation à d'autres mois. L'inférence ne nécessite aucune connexion active aux services Docker. L'interface utilise le référentiel des 265 zones issu du SQL versionné.
 
-Voir le [README ML](exo5_ml_prediction_service/README.md) et les [résultats détaillés](docs/ml/README.md).
+La PR #82 intègre les scripts de lecture, validation, baseline, entraînement et inférence, le référentiel des zones, les tests et la démonstration Streamlit. Le modèle sélectionné est **Histogram Gradient Boosting** ; le modèle Ridge sert de comparateur. Les encodeurs des zones sont appris sur le train ; la cible et ses composantes ne sont pas fournies au modèle.
+
+![Interface de prédiction Streamlit](docs/ml/01-prediction.png)
+
+Voir le [README ML](exo5_ml_prediction_service/README.md), les [résultats détaillés](docs/ml/README.md) et les [métriques JSON de l’entraînement](docs/ml/metrics-2024-01.json).
 
 ### 6 — Orchestrer automatiquement les traitements (facultatif)
 
@@ -296,7 +333,41 @@ Après compilation des JAR et initialisation du pipeline, depuis la racine :
 docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d --build
 ```
 
-Ouvrir http://localhost:8083 et déclencher `nyc_taxi_integration` avec le mois `2024-01`. Les compteurs attendus sont ceux de l'exercice 2 ; consulter le [guide Airflow](exo6_orchestration/README.md) pour les prérequis, les tests, le login, la supervision, les limites et l'arrêt. L'interface est limitée à localhost car le socket Docker est monté dans le conteneur Airflow. Cette configuration est réservée à un environnement pédagogique de confiance. DataHub reste hors périmètre.
+Ouvrir http://localhost:8083 et déclencher `nyc_taxi_integration` avec le mois `2024-01`. La collecte utilise `--direct` et l'ingestion réutilise le job Spark de l'exercice 2. La dernière tâche vérifie les compteurs du job, la relecture du Parquet propre et le comptage PostgreSQL indépendant via psql. Elle publie les résultats dans les journaux et XCom.
+
+**Recette réelle du 14 décembre 2026 :** les quatre tâches ont réussi. Les métriques XCom observées sont les suivantes :
+
+| Indicateur | Valeur observée |
+|---|---:|
+| Mois | 2024-01 |
+| Courses brutes | 2 964 624 |
+| Courses conformes | 2 724 055 |
+| Courses rejetées | 240 569 |
+| Taux de rejet | 8,1147 % |
+| Parquet propre relu | 2 724 055 |
+| Data Warehouse / contrôle SQL | 2 724 055 |
+| Jours actifs | 31 |
+| Collecte | 14,87 s |
+| Ingestion | 105,49 s |
+| Vérification | 0,87 s |
+| Temps cumulé des commandes mesurées | **121,23 s** |
+
+Le temps cumulé ne représente pas la durée totale du DAG : il exclut notamment la sélection du mois et l'ordonnancement. Ces mesures concernent un seul run sur le poste du groupe, pas un benchmark. Les comptages concordent après réexécution de janvier 2024 ; cela ne garantit pas une atomicité entre les deux destinations.
+
+<details>
+<summary>Voir les trois preuves de validation Airflow</summary>
+
+![Quatre tâches réussies](docs/orchestration/01-dag-success.png)
+
+![Métriques XCom](docs/orchestration/02-metriques.webp)
+
+![Planification mensuelle](docs/orchestration/03-planification.webp)
+
+</details>
+
+La planification `0 3 15 * *` est active : le prochain créneau affiché lors de la recette était le 15 décembre 2026 à 04 h 00 (heure de Paris, soit 03 h 00 UTC). Le succès manuel et la configuration du calendrier sont prouvés ; le premier run automatique n'a pas encore été observé. Le décalage de trois mois ne garantit pas que le fichier TLC soit publié. Airflow ne réentraîne pas le modèle ML.
+
+Consulter le [guide Airflow](exo6_orchestration/README.md) et les [preuves de validation](docs/orchestration/README.md). L'interface est limitée à localhost car le socket Docker est monté dans le conteneur Airflow. Cette configuration est réservée à un environnement pédagogique de confiance. DataHub reste hors périmètre.
 
 ## Stack technique
 
@@ -583,12 +654,14 @@ Une fois PostgreSQL alimenté :
 cd exo4_dashboard
 uv sync --locked
 uv run pytest
-uv run streamlit run app.py
+uv run streamlit run app.py --server.port 8501
 ```
 
 Ouvrir [http://localhost:8501](http://localhost:8501). Le navigateur doit afficher les KPI, les deux filtres et les quatre graphiques. Sélectionner la période du 01/01/2024 au 31/01/2024 et tous les arrondissements pour reproduire les résultats de référence. Le dashboard est lancé localement, pas dans un sixième conteneur Docker.
 
-Arrêter Streamlit avec `Ctrl+C` dans le terminal, puis `cd ..` pour revenir à la racine.
+Pour tester les filtres, sélectionner une seule date puis un arrondissement, vérifier la cohérence de tous les KPI et graphiques, rétablir les filtres et cliquer sur Actualiser les données.
+
+Arrêter Streamlit avec `Ctrl+C` dans le terminal, puis `cd ..` pour revenir à la racine. Pour garder Analytics ouvert pendant la démo ML, ouvrir plutôt un second terminal à la racine.
 
 ### Étape 7 — Entraîner et utiliser le modèle (exo 5)
 
@@ -608,6 +681,27 @@ uv run streamlit run app.py --server.port 8502
 
 Ouvrir [http://localhost:8502](http://localhost:8502) et soumettre le formulaire. Le modèle et les métriques sont générés dans `models/` (ignoré par Git). Un nouveau poste doit entraîner le modèle une fois ; ensuite le CLI et Streamlit le rechargent sans réentraînement. Utiliser uniquement des artefacts Joblib de confiance. Pour les vérifications Pyment et les cas invalides, suivre le [README ML](exo5_ml_prediction_service/README.md). Arrêter Streamlit avec `Ctrl+C`, puis `cd ..`.
 
+### Étape 8 — Planifier et superviser le pipeline (exo 6)
+
+Airflow est facultatif pour lancer les exercices précédents. Depuis la racine, avec Docker Desktop actif, `nyc-raw` créé, PostgreSQL initialisé et les JAR des deux modules Scala compilés :
+
+```console
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml ps
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml exec airflow docker version
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml exec airflow airflow dags list-import-errors
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml exec airflow airflow dags list
+```
+
+Six conteneurs sont attendus. Pour récupérer le mot de passe de démonstration :
+
+```console
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml exec airflow cat /opt/airflow/simple_auth_manager_passwords.json.generated
+```
+
+Ouvrir http://localhost:8083, se connecter avec `admin` et le mot de passe généré (ne pas le versionner ni le montrer sur une capture). Sélectionner `nyc_taxi_integration`, l'activer, puis cliquer sur **Déclencher** et choisir `month = 2024-01`. Ne pas lancer un autre job d'ingestion simultanément. Dans la vue du run, les quatre tâches doivent passer à `success`. Cliquer sur `verifier_sorties`, puis **Journaux** ou **XCom → return_value** pour contrôler les métriques. La vue liste des DAGs affiche la prochaine exécution. Laisser le DAG en pause après démonstration si aucune ingestion planifiée n'est souhaitée.
+
 ### Ordre d'exécution récapitulatif
 
 ```mermaid
@@ -625,6 +719,8 @@ flowchart TD
     I --> L["ML : uv sync + tests + lecture RustFS"]
     L --> M["Baseline puis entraînement et sauvegarde"]
     M --> N["Inférence CLI et Streamlit ML"]
+    I --> O["Option : démarrer Airflow"]
+    O --> P["Déclencher un run et vérifier XCom"]
 ```
 
 ### Alternative — exécuter Scala en mode local
@@ -654,6 +750,7 @@ Les deux modes utilisent `.env`. Le mode local se connecte aux ports de l'hôte 
 | Exo 2 | `sbt clean test package` | 34 tests réussis | Contrat, contrôles et transformations du pipeline |
 | Exo 4 | `uv sync --locked` puis `uv run pytest` | 12 tests réussis | Chargement des requêtes, paramètres, dates et filtres |
 | Exo 5 | `uv sync --locked`, `uv run pytest -q`, `uv run flake8` | 65 tests observés avant la démo ; recette finale (68 attendus) confirmée par le membre | Lecture, validation, split, modèles, inférence et référentiel TLC |
+| Exo 6 (depuis la racine) | `uv run --project exo5_ml_prediction_service python -m unittest discover -s exo6_orchestration/tests -v` | 18 tests réussis en préparation ; run réel attesté par les captures | Calendrier, commandes, compteurs, erreurs |
 
 Les tests Python du dashboard sont des tests unitaires des requêtes et paramètres ; ils ne prouvent pas à eux seuls la connexion PostgreSQL ou le rendu du navigateur. Les étapes suivantes complètent cette validation.
 
@@ -711,7 +808,7 @@ Attendu : aucune erreur SQL ; les sept requêtes retournent les bornes, les arro
 | Prix moyen | 27,41 $ |
 | Distance moyenne | 3,30 miles |
 
-Ces chiffres sont les références documentées pour ce mois et cette version du contrat. Les comptages d'ingestion sont issus des validations du groupe ; les KPI sont ceux observés sur la première version du dashboard. Ils ne constituent pas une nouvelle campagne de mesures ni un benchmark de performance. Si NYC TLC révise le fichier source ou si les règles de validation évoluent, les résultats peuvent changer. Voir [validation-tests.md](docs/validation-tests.md) et [le README du dashboard](exo4_dashboard/README.md) pour la provenance et le niveau de preuve.
+Ces chiffres sont les références documentées pour ce mois et cette version du contrat. Les comptages d’ingestion ont été confirmés par le run Airflow manuel du 14 décembre 2026 ; les KPI sont ceux observés sur la première version du dashboard. Ils ne constituent pas un benchmark de performance. Si NYC TLC révise le fichier source ou si les règles de validation évoluent, les résultats peuvent changer. Voir [validation-tests.md](docs/validation-tests.md) et [le README du dashboard](exo4_dashboard/README.md) pour la provenance et le niveau de preuve.
 
 ### 4. Vérifications fonctionnelles et distribuées
 
@@ -733,7 +830,8 @@ Ces chiffres sont les références documentées pour ce mois et cette version du
 - [ ] La RMSE test est inférieure à 10 USD et le rechargement est vérifié.
 - [ ] Le CLI rejette une distance négative ; la démo Streamlit reproduit le résultat CLI sur le même artefact.
 - [ ] Les tests ML, Flake8 et la recette Pyment passent.
-- [ ] (Option) Le DAG Airflow passe les quatre tâches et affiche des compteurs cohérents ; vérifier la prochaine exécution.
+- [ ] (Option) Le DAG Airflow passe les quatre tâches et affiche des compteurs cohérents dans XCom ; vérifier la prochaine exécution.
+- [ ] (Option, si souhaité) Observer un run déclenché automatiquement par le calendrier, distinct d’un run manuel.
 
 ### 5. Vérifier la réexécution sans doublons
 
@@ -747,7 +845,7 @@ docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT COUNT(*) FROM
 
 Attendu après un rerun réussi : toujours 2 724 055 faits, 31 dates, et le même nombre de lignes nettoyées dans RustFS. Les faits du mois sont supprimés puis réinsérés ; la dimension temporelle ajoute uniquement les dates manquantes. Ce contrôle confirme l'absence de duplication du volume lors d'une réexécution réussie, pas une garantie d'unicité métier absolue.
 
-> **Attention :** la suppression puis l'insertion JDBC ne constituent pas une transaction atomique de bout en bout. Un échec intermédiaire peut laisser le mois incomplet ; ne pas exécuter deux ingestions concurrentes pour la même période. La revalidation distribuée de l'idempotence après la PR #74 reste à archiver explicitement dans la documentation de tests.
+> **Attention :** la suppression puis l'insertion JDBC ne constituent pas une transaction atomique de bout en bout. Un échec intermédiaire peut laisser le mois incomplet ; ne pas exécuter deux ingestions concurrentes pour la même période. Le run Airflow du 14 décembre 2026 a retraité janvier 2024 et retrouvé les mêmes comptages dans les deux destinations (2 724 055) ainsi que 31 jours actifs. Les [preuves Airflow](docs/orchestration/README.md) documentent cette réexécution réussie.
 
 ## Dépannage
 
@@ -764,6 +862,9 @@ Attendu après un rerun réussi : toujours 2 724 055 faits, 31 dates, et le mêm
 | Erreur S3A ou JDBC en mode distribué | Vérifier l'adresse interne (`rustfs` ou `postgres`), pas `localhost`, et les services sur `spark-net`. |
 | Écriture impossible dans `/data/raw` | Vérifier l'existence et les droits du dossier hôte `data/raw` monté en écriture. |
 | `relation ... does not exist` | Vérifier `\dt` et rejouer les scripts SQL d'initialisation si les tables manquent. |
+| Airflow : DAG absent / erreur d’import | Exécuter `airflow dags list-import-errors` dans le conteneur Airflow ; consulter ses journaux. |
+| Airflow : accès au socket Docker refusé | Voir le guide Airflow pour `AIRFLOW_DOCKER_GID`, sans modifier les permissions globales du socket. |
+| Airflow : mois source indisponible | Vérifier la publication du fichier TLC ; choisir un mois disponible, puis relancer après avoir vérifié l’absence de jobs actifs. |
 | Tableau de bord vide | Vérifier le mois dans `fait_course`, les filtres, puis exécuter l'exo 2 si nécessaire. |
 | `Paramètre manquant : HOST_ADDRESS` | Le module ML doit se trouver à la racine, à côté de `exo4_dashboard/`, et non dedans ; vérifier `.env`. |
 | Modèle Joblib absent / incompatible | Générer le modèle avec `train.py` dans l’environnement UV verrouillé ; ne charger aucun fichier Joblib externe. |
@@ -812,9 +913,9 @@ Pour reprendre : `docker compose up -d`, vérifier les services et relancer Stre
 | [exo5_ml_prediction_service/README.md](exo5_ml_prediction_service/README.md) | Recette ML complète |
 | [docs/ml/](docs/ml/) | Résultats et preuves ML |
 | [exo6_orchestration/README.md](exo6_orchestration/README.md) | Orchestration Airflow facultative et recette |
-| [docs/orchestration/](docs/orchestration/) | Preuves et résultats à archiver |
+| [docs/orchestration/](docs/orchestration/) | Captures et mesures réelles de la recette Airflow |
 
-Suivi : [GitHub Issues](https://github.com/EmineOA/projet_big_data_cytech_26/issues) et [Pull Requests](https://github.com/EmineOA/projet_big_data_cytech_26/pulls). Les exercices 1 à 4 sont clôturés après les PR #73, #74, #75 et les PR du dashboard jusqu'à #81. La PR #82 a clôturé les tickets #55 à #64 et #18. Prochaine priorité : [rapport final (#13)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/13). L'orchestration [#65](https://github.com/EmineOA/projet_big_data_cytech_26/issues/65) est facultative ; la recette réelle est à confirmer avant sa clôture.
+Suivi : [GitHub Issues](https://github.com/EmineOA/projet_big_data_cytech_26/issues) et [Pull Requests](https://github.com/EmineOA/projet_big_data_cytech_26/pulls). Les exercices 1 à 4 sont clôturés après les PR #73, #74, #75 et les PR du dashboard jusqu'à #81. La PR #82 a clôturé les tickets #55 à #64 et #18 ; la PR #83 a clôturé [#65](https://github.com/EmineOA/projet_big_data_cytech_26/issues/65). Les six exercices sont intégrés ; seule l’issue [rapport final (#13)](https://github.com/EmineOA/projet_big_data_cytech_26/issues/13) reste ouverte. Le compteur de 49/50 exclut les tickets parents et ne mesure pas la charge du rapport restant.
 
 Conventions : travailler sur une branche dédiée, tester avant fusion et documenter les résultats réellement observés. Conserver les fichiers de verrouillage uv ; ne pas committer les datasets, environnements virtuels, caches Python, classes compilées ou véritables secrets. Si une exploration en notebook est nécessaire, utiliser Marimo, pas Jupyter. Les scripts d'entraînement et d'inférence sont des scripts Python.
 
