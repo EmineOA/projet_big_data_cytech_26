@@ -1,6 +1,6 @@
-
 import streamlit as st
-
+import pandas as pd
+import plotly.express as px
 from database import execute_query
 
 
@@ -29,6 +29,22 @@ def load_kpis():
             COALESCE(AVG(trip_distance), 0) AS distance_moyenne
         FROM fait_course;
     """)[0]
+
+
+@st.cache_data(ttl=300)
+def load_hourly_trips():
+    """Charge le nombre de courses par heure."""
+
+    rows = execute_query("""
+        SELECT
+            EXTRACT(HOUR FROM pickup_datetime)::int AS heure,
+            COUNT(*) AS nombre_courses
+        FROM fait_course
+        GROUP BY heure
+        ORDER BY heure;
+    """)
+
+    return pd.DataFrame(rows)
 
 
 try:
@@ -61,10 +77,34 @@ try:
     st.divider()
 
     st.subheader("Analyse de l'activité")
-    st.info("Les quatre visualisations seront ajoutées ici.")
+
+    hourly_trips = load_hourly_trips()
+
+    fig_hourly = px.bar(
+        hourly_trips,
+        x="heure",
+        y="nombre_courses",
+        title="Nombre de courses par heure",
+        labels={
+            "heure": "Heure de prise en charge",
+            "nombre_courses": "Nombre de courses",
+        },
+        color_discrete_sequence=["#F5C518"],
+        template="plotly_dark",
+    )
+
+    fig_hourly.update_layout(
+        xaxis=dict(dtick=1),
+        height=400,
+        showlegend=False,
+    )
+
+    st.plotly_chart(fig_hourly, use_container_width=True)
+
 
     if st.button("Actualiser les données"):
         load_kpis.clear()
+        load_hourly_trips.clear()
         st.rerun()
 
 except Exception as error:
