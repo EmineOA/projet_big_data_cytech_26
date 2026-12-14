@@ -2,7 +2,7 @@
 
 Mis à jour le 2026-12-14. Rendu le 2026-12-21 à 6h00.
 
-Où on en est : exo 3. 7 tickets finis sur 49.
+Où on en est : exo 3. 8 tickets finis sur 49.
 
 ## Comment le travail est découpé
 
@@ -12,7 +12,7 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 |---|---|---|---|
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 2 sur 6 |
 | Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 0 sur 14 |
-| Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 5 sur 10 |
+| Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 6 sur 10 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
 | Option : Airflow ou Argo | | #65 (`needs-triage`) | 0 sur 1 |
@@ -29,6 +29,7 @@ Les tickets #3 à #12 sont fermés. Ce sont d'anciens gros tickets, remplacés p
 - **#34 (3.3)** : dimensions et niveaux dans `docs/modele.md`. Seule la zone est découpée : arrondissement et zone de service.
 - **#35 (3.4)** : schéma et choix du flocon dans `docs/modele.md`.
 - **#36 (3.5)** : `creation.sql` : `dim_vendeur`, `dim_code_tarif`, `dim_type_paiement`. Postgres joue le script quand sa base est vide.
+- **#37 (3.6)** : `creation.sql` : `dim_zone` avec `dim_arrondissement` et `dim_zone_service`, et `dim_date`. Zones remplies par `insertion.sql`, temps par le job Spark (2.10).
 
 ## Reprendre sur un autre poste
 
@@ -46,7 +47,7 @@ Si le port 5432 est déjà pris (Postgres installé en local), voir `AGENTS.md`.
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
 
-Exo 3 : ticket suivant #37 (3.6).
+Exo 3 : ticket suivant #38 (3.7).
 
 ## Règles
 
