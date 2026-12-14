@@ -2,7 +2,7 @@
 
 Mis à jour le 2026-12-14. Rendu le 2026-12-21 à 6h00.
 
-Où on en est : exo 3. 12 tickets finis sur 49.
+Où on en est : exo 2. 13 tickets finis sur 49.
 
 ## Comment le travail est découpé
 
@@ -11,7 +11,7 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 | Exercice | Parent | Tickets | Faits |
 |---|---|---|---|
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 2 sur 6 |
-| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 0 sur 14 |
+| Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 1 sur 14 |
 | Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
@@ -34,6 +34,7 @@ Les tickets #3 à #12 sont fermés. Ce sont d'anciens gros tickets, remplacés p
 - **#39 (3.8)** : `insertion.sql` : 4 vendeurs, 7 codes tarif, 7 types de paiement.
 - **#40 (3.9)** : `insertion.sql` : les 265 zones de `taxi_zone_lookup.csv`.
 - **#41 (3.10)** : les deux scripts passent sur une base vide, la requête de jointure aussi. Commandes dans « Vérifier l'exo 3 ».
+- **#24 (2.1)** : projet sbt de l'exo 2. `sbt run` affiche `Spark 4.2.0`, `sbt test` passe. Java 17 ou 21 : Spark ne marche pas avec Java 23 ou plus.
 
 ## Reprendre sur un autre poste
 
@@ -63,7 +64,7 @@ Le modèle (grain, mesures, dimensions, schéma, choix du flocon) est décrit da
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
 
-Exo 3 fini. Exo 2 : ticket suivant #24 (2.1).
+Exo 2 : ticket suivant #25 (2.2).
 
 ## Règles
 

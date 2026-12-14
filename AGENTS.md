@@ -33,7 +33,7 @@ Où est quoi (chemins depuis la racine du repo) :
 | `spark-defaults.conf` | Réglages S3A de Spark pour RustFS (`http://rustfs:9000`, pour les conteneurs) | fait |
 | `exo1_data_retrieval/` | Exo 1. Projet sbt. Lancer ici : `cd exo1_data_retrieval` puis `sbt run` | code écrit par Vivien, pas encore lancé |
 | `exo1_data_retrieval/src/main/scala/Main.scala` | Télécharge le parquet NYC dans `data/raw/`, l'envoie dans le bucket `nyc-raw`, le relit avec Spark. Option `--direct` : sans passer par le disque | à vérifier (#20 à #23) |
-| `exo2_data_ingestion/` | Exo 2. Projet sbt, `build.sbt` seulement. Pas de `--add-opens` dedans : à ajouter avec le code (#24) | vide |
+| `exo2_data_ingestion/` | Exo 2. Projet sbt. Job Spark à deux branches, écrit ticket par ticket (#24 à #32, #42 à #46) : code dans `src/main/scala/`, tests dans `src/test/scala/MainSpec.scala` | en cours |
 | `exo3_sql_olap/` | Exo 3. `creation.sql` (flocon : 1 table de faits, 7 dimensions) et `insertion.sql` (données de référence, sauf `dim_date` et `fait_course` remplies par l'exo 2). Joués par Postgres quand sa base est vide, sinon voir `docs/avancement.md` | fait, à relire |
 | `docs/modele.md` | Exo 3. Grain, mesures, dimensions et niveaux, schéma, choix du flocon | fait, à relire |
 | `exo4_dashboard/` | Exo 4. Projet `uv` si Python | vide |
