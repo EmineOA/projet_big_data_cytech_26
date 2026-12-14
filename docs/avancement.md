@@ -2,7 +2,7 @@
 
 Mis à jour le 2026-12-14. Rendu le 2026-12-21 à 6h00.
 
-Où on en est : exo 3. 11 tickets finis sur 49.
+Où on en est : exo 3. 12 tickets finis sur 49.
 
 ## Comment le travail est découpé
 
@@ -12,7 +12,7 @@ Chaque exercice a un ticket parent (#14 à #18). Chaque étape est un petit tick
 |---|---|---|---|
 | Exo 1 : collecte | #14 | #1, #19 à #23 | 2 sur 6 |
 | Exo 2 : nettoyage et ingestion | #15 | #24 à #32, #42 à #46 | 0 sur 14 |
-| Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 9 sur 10 |
+| Exo 3 : Data Warehouse | #16 | #2, #33 à #41 | 10 sur 10 |
 | Exo 4 : visualisation | #17 | #47 à #54 | 0 sur 8 |
 | Exo 5 : machine learning | #18 | #55 à #64 | 0 sur 10 |
 | Option : Airflow ou Argo | | #65 (`needs-triage`) | 0 sur 1 |
@@ -33,6 +33,7 @@ Les tickets #3 à #12 sont fermés. Ce sont d'anciens gros tickets, remplacés p
 - **#38 (3.7)** : `creation.sql` : `fait_course`, une clé étrangère par dimension.
 - **#39 (3.8)** : `insertion.sql` : 4 vendeurs, 7 codes tarif, 7 types de paiement.
 - **#40 (3.9)** : `insertion.sql` : les 265 zones de `taxi_zone_lookup.csv`.
+- **#41 (3.10)** : les deux scripts passent sur une base vide, la requête de jointure aussi. Commandes dans « Vérifier l'exo 3 ».
 
 ## Reprendre sur un autre poste
 
@@ -46,11 +47,23 @@ Si le port 5432 est déjà pris (Postgres installé en local), voir `AGENTS.md`.
 
 `docker compose down -v` efface la base et le bucket. Il faut ensuite recréer le bucket.
 
+## Vérifier l'exo 3
+
+Postgres joue `exo3_sql_olap/creation.sql` puis `insertion.sql` à son premier démarrage, seulement si la base est vide. Si Postgres a déjà tourné chez vous, les tables ne sont pas créées. Il faut alors jouer les scripts à la main (ils peuvent être rejoués sans doublons) :
+
+1. `docker compose up -d postgres`
+2. `docker compose exec postgres psql -U postgres -d nyc_dw -f /docker-entrypoint-initdb.d/creation.sql`
+3. `docker compose exec postgres psql -U postgres -d nyc_dw -f /docker-entrypoint-initdb.d/insertion.sql`
+4. `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT count(*) FROM dim_zone"` doit afficher `265`. `\dt` liste 8 tables. `dim_date` et `fait_course` restent vides jusqu'à l'exo 2 : c'est son job Spark qui les remplit.
+5. Requête de test, faits et dimensions (elle marche même si `fait_course` est vide) : `docker compose exec postgres psql -U postgres -d nyc_dw -c "SELECT a.nom, count(f.course_id) FROM dim_zone z JOIN dim_arrondissement a USING (arrondissement_id) LEFT JOIN fait_course f ON f.pu_location_id = z.location_id GROUP BY a.nom ORDER BY a.nom"` affiche les 8 arrondissements.
+
+Le modèle (grain, mesures, dimensions, schéma, choix du flocon) est décrit dans `docs/modele.md`.
+
 ## Prochaine étape
 
 Finir l'exo 1 : #20 à #23 (le premier `sbt run` dira si Java 23 passe). `Main.scala` existe déjà dans `exo1_data_retrieval/`. L'option `--direct` n'est pas encore testée.
 
-Exo 3 : ticket suivant #41 (3.10).
+Exo 3 fini. Exo 2 : ticket suivant #24 (2.1).
 
 ## Règles
 
