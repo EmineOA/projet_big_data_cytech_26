@@ -4,7 +4,7 @@ Modèle en flocon, créé par `exo3_sql_olap/creation.sql` dans la base `nyc_dw`
 
 ## Grain
 
-Une ligne de `fait_course` est une course de taxi jaune conforme au contrat de données (exercice 2).
+Une ligne de `fait_course` est une course de taxi jaune conforme au contrat de données (exercice 2, `docs/contrat-donnees.md`).
 
 ## Colonnes du dictionnaire TLC : mesures et clés
 
