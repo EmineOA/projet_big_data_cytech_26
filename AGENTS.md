@@ -35,7 +35,7 @@ Où est quoi (chemins depuis la racine du repo) :
 | `exo1_data_retrieval/src/main/scala/Main.scala` | Télécharge le parquet NYC dans `data/raw/`, l'envoie dans le bucket `nyc-raw`, le relit avec Spark. Option `--direct` : sans passer par le disque | à vérifier (#20 à #23) |
 | `exo2_data_ingestion/` | Exo 2. Projet sbt, `build.sbt` seulement. Pas de `--add-opens` dedans : à ajouter avec le code (#24) | vide |
 | `exo3_sql_olap/` | Exo 3. Futurs `creation.sql` et `insertion.sql` | vide |
-| `docs/modele.md` | Exo 3. Modèle du Data Warehouse : grain et mesures, puis dimensions et schéma (#34, #35) | en cours |
+| `docs/modele.md` | Exo 3. Grain, mesures, dimensions et niveaux, schéma, choix du flocon | fait, à relire |
 | `exo4_dashboard/` | Exo 4. Projet `uv` si Python | vide |
 | `exo5_ml_prediction_service/` | Exo 5. Projet `uv` si Python | vide |
 | `data/raw/` | Parquet téléchargé. Créé par l'exo 1, ignoré par git | absent tant que l'exo 1 n'a pas tourné |

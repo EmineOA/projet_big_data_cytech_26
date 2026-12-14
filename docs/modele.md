@@ -45,3 +45,88 @@ Mesures : les montants, la distance, le nombre de passagers et la durée. Elles 
 | Vendeur | `dim_vendeur` | `vendor_id` | un seul niveau | non |
 
 La zone est la seule dimension découpée. Les 265 zones de `taxi_zone_lookup.csv` se rangent dans 8 arrondissements et 5 zones de service. Le temps garde ses niveaux en colonnes : ils se calculent depuis la date, et des sous-tables ajouteraient des jointures sans rien éviter de répéter.
+
+## Schéma
+
+Les flèches vont de la table qui porte la clé étrangère vers la table référencée. `dim_zone` est référencée deux fois, pour le départ et pour l'arrivée.
+
+```mermaid
+erDiagram
+    fait_course }o--|| dim_vendeur : "vendor_id"
+    fait_course }o--|| dim_date : "date_id"
+    fait_course }o--|| dim_zone : "pu_location_id (départ)"
+    fait_course }o--|| dim_zone : "do_location_id (arrivée)"
+    fait_course }o--|| dim_code_tarif : "rate_code_id"
+    fait_course }o--|| dim_type_paiement : "payment_type_id"
+    dim_zone }o--|| dim_arrondissement : "arrondissement_id"
+    dim_zone }o--|| dim_zone_service : "zone_service_id"
+
+    fait_course {
+        bigint course_id PK
+        smallint vendor_id FK
+        integer date_id FK
+        smallint pu_location_id FK
+        smallint do_location_id FK
+        smallint rate_code_id FK
+        smallint payment_type_id FK
+        timestamp pickup_datetime
+        timestamp dropoff_datetime
+        boolean store_and_fwd
+        smallint passenger_count
+        numeric trip_distance
+        numeric duree_minutes
+        numeric fare_amount
+        numeric extra
+        numeric mta_tax
+        numeric tip_amount
+        numeric tolls_amount
+        numeric improvement_surcharge
+        numeric congestion_surcharge
+        numeric airport_fee
+        numeric cbd_congestion_fee
+        numeric total_amount
+    }
+    dim_date {
+        integer date_id PK
+        date date_complete
+        smallint annee
+        smallint trimestre
+        smallint mois
+        smallint jour
+        smallint jour_semaine
+        boolean est_weekend
+    }
+    dim_zone {
+        smallint location_id PK
+        varchar nom
+        smallint arrondissement_id FK
+        smallint zone_service_id FK
+    }
+    dim_arrondissement {
+        smallint arrondissement_id PK
+        varchar nom
+    }
+    dim_zone_service {
+        smallint zone_service_id PK
+        varchar nom
+    }
+    dim_vendeur {
+        smallint vendor_id PK
+        varchar nom
+    }
+    dim_code_tarif {
+        smallint rate_code_id PK
+        varchar libelle
+    }
+    dim_type_paiement {
+        smallint payment_type_id PK
+        varchar libelle
+    }
+```
+
+## Pourquoi un flocon
+
+- **Le contrat de l'équipe** : le sujet décrit le contrat d'intégration comme un modèle en flocon.
+- **Une vraie hiérarchie** : les 265 zones se rangent dans 8 arrondissements et 5 zones de service. Les normaliser évite de répéter un nom d'arrondissement sur 265 lignes et impose une seule orthographe.
+- **Étoile écartée** : elle économise une jointure, mais duplique l'arrondissement et la zone de service dans `dim_zone`.
+- **Constellation écartée** : le projet n'a qu'un seul fait, la course.
