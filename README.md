@@ -1,4 +1,4 @@
-# NYC Yellow Taxi Analytics — Projet Big Data
+# NYC Yellow Taxi Analytics - Projet Big Data
 
 Pipeline Big Data de bout en bout sur les courses de taxis jaunes de New York : collecte de données publiques, stockage objet, traitement distribué, alimentation d'un entrepôt analytique et visualisation décisionnelle. Un modèle de régression estime également le montant total des courses à partir des données nettoyées. Apache Airflow automatise la collecte et l'intégration mensuelles, avec contrôle des résultats.
 
